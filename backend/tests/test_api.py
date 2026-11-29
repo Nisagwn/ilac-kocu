@@ -1,10 +1,10 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import httpx
 import pytest
 
-from app.models import MedicationSchedule
-from app.routers import drugs
+from app.models import CoachMessage, MedicationSchedule
+from app.routers import drugs, medications
 from app.routers.doses import local_today
 from app.services import openfda
 from tests.conftest import register
@@ -86,6 +86,60 @@ def test_dose_logging_and_adherence(client, patient, db):
     adh = client.get(f"/patients/{pid}/adherence?days=7", headers=h).json()
     assert adh["taken"] == 5 and adh["skipped"] == 1
     assert adh["planned"] >= 12  # sabah+akşam × 6 gün + bugünün zamanı gelmişleri
+
+
+def test_schedule_changes_and_reactivation_keep_old_doses(client, patient, db, monkeypatch):
+    user, headers = patient
+    root = f"/patients/{user['patient_id']}"
+    today = local_today()
+    yesterday = today - timedelta(days=1)
+    monkeypatch.setattr(medications, "_local_now", lambda: datetime.combine(today, time(12)))
+    med = add_med(client, user["patient_id"], headers, {**METFORMIN, "schedules": [{"time_of_day": "08:00"}]})
+    old_id = med["schedules"][0]["id"]
+    db.get(MedicationSchedule, old_id).start_date = yesterday
+    db.commit()
+
+    body = {"schedule_id": old_id, "scheduled_date": str(yesterday), "status": "taken"}
+    assert client.put(f"{root}/doses", headers=headers, json=body).status_code == 200
+    before = client.get(f"{root}/adherence?days=7", headers=headers).json()
+    assert before["taken"] == 1
+
+    med_url = f"{root}/medications/{med['id']}"
+    updated = client.patch(med_url, headers=headers, json={"schedules": [{"time_of_day": "16:00"}]})
+    assert updated.status_code == 200
+    new_schedule, = updated.json()["schedules"]
+    assert new_schedule["id"] != old_id
+    assert new_schedule["start_date"] == str(today + timedelta(days=1))
+    assert client.get(f"{root}/adherence?days=7", headers=headers).json() == before
+    assert client.put(f"{root}/doses", headers=headers, json={**body, "schedule_id": new_schedule["id"]}).status_code == 422
+
+    assert client.delete(med_url, headers=headers).status_code == 204
+    assert client.get(f"{root}/adherence?days=7", headers=headers).json() == before
+    assert client.get(f"{root}/doses", headers=headers).json()[0]["schedule_id"] == old_id
+    reactivated = client.patch(med_url, headers=headers, json={"active": True})
+    assert reactivated.status_code == 200
+    resumed, = reactivated.json()["schedules"]
+    assert resumed["id"] != new_schedule["id"] and resumed["time_of_day"] == "16:00:00"
+    assert client.get(f"{root}/adherence?days=7", headers=headers).json() == before
+
+
+def test_daily_note_is_private_and_replaced_by_day(client, db, patient, clinician):
+    _, headers = patient
+    _, other_headers = register(client, "baska@example.com")
+    day = local_today()
+    url = f"/v1/daily-notes/{day}"
+
+    assert client.put(url, headers=headers, json={"text": "  Öğleden sonra yürüdüm. "}).json() == {
+        "day": str(day), "text": "Öğleden sonra yürüdüm.",
+    }
+    assert client.get(url, headers=other_headers).json() is None
+    assert client.get(url, headers=clinician[1]).status_code == 403
+    assert client.put(f"/v1/daily-notes/{day + timedelta(days=1)}", headers=headers, json={"text": "Not"}).status_code == 422
+    assert client.put(url, headers=headers, json={"text": "Güncellenmiş not."}).status_code == 200
+    assert client.get(url, headers=headers).json()["text"] == "Güncellenmiş not."
+    assert db.query(CoachMessage).count() == 0
+    assert client.delete(url, headers=headers).status_code == 204
+    assert client.get(url, headers=headers).json() is None
 
 
 def test_dose_validation(client, patient):

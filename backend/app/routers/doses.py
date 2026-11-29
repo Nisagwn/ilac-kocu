@@ -1,9 +1,9 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, get_patient_for_read, get_patient_for_write
@@ -26,7 +26,11 @@ def today(patient_id: int, db: DB, user: CurrentUser, day: date | None = None):
     rows = db.execute(
         select(MedicationSchedule, Medication)
         .join(Medication)
-        .where(Medication.patient_id == patient_id, Medication.active.is_(True))
+        .where(
+            Medication.patient_id == patient_id,
+            MedicationSchedule.start_date <= day,
+            or_(MedicationSchedule.ended_at.is_(None), MedicationSchedule.ended_at >= datetime.combine(day, time.min)),
+        )
         .order_by(MedicationSchedule.time_of_day)
     ).all()
     logs = {
@@ -39,7 +43,9 @@ def today(patient_id: int, db: DB, user: CurrentUser, day: date | None = None):
             time_of_day=s.time_of_day, status=logs.get(s.id),
         )
         for s, m in rows
-        if str(day.isoweekday()) in s.days_of_week and s.start_date <= day
+        if str(day.isoweekday()) in s.days_of_week
+        and (s.ended_at is None or datetime.combine(day, s.time_of_day) < s.ended_at
+             or (day <= s.ended_at.date() and s.id in logs))
     ]
 
 
@@ -49,20 +55,28 @@ def log_dose(patient_id: int, data: DoseLogIn, db: DB, user: CurrentUser):
     """'Aldım / almadım' işaretleme. Aynı gün aynı doz için tekrar çağrılırsa kaydı günceller (idempotent).
     PUT ve POST eşdeğerdir; `Idempotency-Key` başlığı desteklenir (app/platform.py)."""
     get_patient_for_write(db, user, patient_id)
-    sched = db.get(MedicationSchedule, data.schedule_id)
-    if sched is None or sched.medication.patient_id != patient_id:
+    medication_id = db.scalar(
+        select(Medication.id).join(MedicationSchedule).where(
+            MedicationSchedule.id == data.schedule_id, Medication.patient_id == patient_id
+        ).with_for_update(of=Medication)
+    )
+    if medication_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Doz planı bulunamadı")
+    sched = db.get(MedicationSchedule, data.schedule_id)
     today_ = local_today()
     if data.scheduled_date > today_:
         raise HTTPException(422, "Gelecek tarihli doz işaretlenemez")
     if data.scheduled_date < today_ - timedelta(days=7):
         raise HTTPException(422, "7 günden eski dozlar değiştirilemez")
-    if str(data.scheduled_date.isoweekday()) not in sched.days_of_week:
+    if data.scheduled_date < sched.start_date or str(data.scheduled_date.isoweekday()) not in sched.days_of_week:
         raise HTTPException(422, "Bu gün için planlı doz yok")
 
     log = db.scalar(
         select(DoseLog).where(DoseLog.schedule_id == sched.id, DoseLog.scheduled_date == data.scheduled_date)
     )
+    scheduled_at = datetime.combine(data.scheduled_date, sched.time_of_day)
+    if sched.ended_at and scheduled_at >= sched.ended_at and (log is None or data.scheduled_date > sched.ended_at.date()):
+        raise HTTPException(422, "Bu gün için planlı doz yok")
     if log is None:
         log = DoseLog(patient_id=patient_id, schedule_id=sched.id, scheduled_date=data.scheduled_date)
         db.add(log)

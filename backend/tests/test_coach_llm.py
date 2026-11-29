@@ -174,12 +174,21 @@ def test_no_personal_data_sent_to_llm(db, pat):
     assert "Metformin" in dumped  # ilaç adı bağlam olarak gider
 
 
-def test_ungrounded_sources_are_stripped(db, pat, edu):
+def test_ungrounded_model_reply_uses_fallback(db, pat, edu):
     p, _ = pat
     # Model, search_education çağırmadan mevcut bir içerik id'si uyduruyor -> atılmalı
     provider, _ = provider_with([final("Rutin oluşturmak işe yarar.", source_ids=[edu.id, 42])])
     reply = handle_message(db, p, "ipucu ver", provider=provider)
-    assert reply.sources == []
+    assert reply.sources == [] and reply.guardrail_action == "ungrounded_output"
+    assert "Rutin oluşturmak işe yarar." not in reply.message
+
+
+def test_ungrounded_high_risk_reply_keeps_clinician_alert(db, pat):
+    p, _ = pat
+    provider, _ = provider_with([final("Araştırılmamış klinik iddia.", risk="high")])
+    reply = handle_message(db, p, "son günlerde kendimi farklı hissediyorum", provider=provider)
+    assert reply.guardrail_action == "ungrounded_output"
+    assert reply.escalate_to_clinician and "Araştırılmamış" not in reply.message
 
 
 def test_patient_id_is_bound_server_side(db, pat, client):
@@ -347,7 +356,7 @@ def test_chat_endpoint_uses_provider_dependency(client, db, patient):
     from app.main import app
 
     _, h = patient
-    fake = FakeClient([final("Merhaba! Bugün ilacını aldın mı?")])
+    fake = FakeClient([final("Merhaba! Bugün ilacını aldın mı?", source_ids=[0])])
     app.dependency_overrides[get_coach_provider] = lambda: ClaudeCoachProvider(client=fake, settings=llm_settings())
     r = client.post("/coach/chat", headers=h, json={"message": "bu hafta nasılım"})
     assert r.status_code == 200 and r.json()["message"] == "Merhaba! Bugün ilacını aldın mı?"
@@ -407,9 +416,9 @@ def test_blocked_draft_is_repaired_once(db, pat):
     add_plan(db, p.id)
     bad = "İlacı kendin bırakma, dozu değiştirme ya da atla; karar hekimindir."
     good = "İlacı kendi başına bırakma, dozunu değiştirme ve atlama; karar hekimine aittir."
-    provider, fake = provider_with([final(message=bad), final(message=good)])
+    provider, fake = provider_with([final(message=bad, source_ids=[0]), final(message=good)])
     reply = handle_message(db, p, "metformin midemi bulandırıyor", provider=provider)
-    assert reply.message == good and reply.guardrail_action is None
+    assert reply.message == good and reply.guardrail_action is None and len(reply.sources) == 1
     assert "ya da atla" in fake.calls[1]["messages"][0]["content"]  # takılan ifade modele bildirildi
 
 

@@ -7,6 +7,7 @@ import type {
   CoachJob,
   CoachMessage,
   CoachReply,
+  DailyNote,
   DoseLog,
   DoseStatus,
   DrugLabel,
@@ -94,6 +95,11 @@ export const api = {
     request<Alert[]>(`/patients/${id}/alerts?open_only=${openOnly}`),
   openAlerts: () => request<Alert[]>("/alerts"),
   ackAlert: (alertId: number) => request<Alert>(`/alerts/${alertId}/ack`, { method: "POST" }),
+
+  dailyNote: (day: string) => request<DailyNote | null>(`/daily-notes/${encodeURIComponent(day)}`),
+  saveDailyNote: (day: string, text: string) =>
+    request<DailyNote>(`/daily-notes/${encodeURIComponent(day)}`, { method: "PUT", body: json({ text }) }),
+  deleteDailyNote: (day: string) => request<void>(`/daily-notes/${encodeURIComponent(day)}`, { method: "DELETE" }),
 
   chat: (message: string) =>
     requestIdempotent<CoachReply>("/coach/chat", { method: "POST", body: json({ message }) }),

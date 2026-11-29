@@ -66,10 +66,10 @@ def get_adherence(db: Session, patient_id: int, days: int = 7, now: datetime | N
     rows = db.execute(
         select(MedicationSchedule, Medication.id)
         .join(Medication)
-        .where(Medication.patient_id == patient_id, Medication.active.is_(True))
+        .where(Medication.patient_id == patient_id)
     ).all()
     schedules = [
-        ScheduleSpec(s.id, med_id, s.time_of_day, s.days_of_week, s.start_date) for s, med_id in rows
+        ScheduleSpec(s.id, med_id, s.time_of_day, s.days_of_week, s.start_date, s.ended_at) for s, med_id in rows
     ]
     logs = [
         LogSpec(lg.schedule_id, lg.scheduled_date, lg.status == DoseStatus.taken)
@@ -263,7 +263,7 @@ def run_provider_stage(
         _alert(db, patient.id, Severity.critical, "coach_emergency", "Koç yanıtı acil yönlendirme içeriyor.")
     elif reply.escalate_to_clinician:
         if _open_escalation_exists(db, patient.id):
-            # Hekim zaten bilgilendirildi; "Hekiminize bildirildi" notu yalnızca yeni uyarıda gösterilir
+            # Panelde açık bir uyarı varsa bu mesaj yeni uyarı olarak işaretlenmez.
             reply = reply.model_copy(update={"escalate_to_clinician": False})
         else:
             _alert(db, patient.id, Severity.warning, "coach_escalation", "Koç hekime yönlendirme önerdi.")

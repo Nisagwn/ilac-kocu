@@ -10,6 +10,7 @@ import { PushToggle } from "@/components/push-toggle";
 import { api } from "@/lib/api";
 import type { Adherence, DoseStatus, TodayDose } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { DailyNoteCard } from "./daily-note-card";
 import { ErrorState, LoadingState, PageHeader } from "./states";
 import { type AsyncState, useAsync } from "./use-async";
 import { BAND_CLASS, BAND_LABEL, errorMessage, hhmm, localDateStr } from "./utils";
@@ -142,6 +143,8 @@ export function TodayScreen({ patientId }: { patientId: number }) {
         </span>
         <ChevronRight className="size-5" aria-hidden />
       </Link>
+
+      <DailyNoteCard today={today} />
     </div>
   );
 }

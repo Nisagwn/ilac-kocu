@@ -139,6 +139,11 @@ export interface Source {
   url: string | null;
 }
 
+export interface DailyNote {
+  day: string;
+  text: string;
+}
+
 export interface CoachReply {
   message: string;
   risk_level: RiskLevel;

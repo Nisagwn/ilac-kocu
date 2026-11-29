@@ -273,10 +273,10 @@ def load_adherence_inputs(
     rows = db.execute(
         select(MedicationSchedule, Medication.id, Medication.patient_id)
         .join(Medication)
-        .where(Medication.patient_id.in_(patient_ids), Medication.active.is_(True))
+        .where(Medication.patient_id.in_(patient_ids))
     ).all()
     for s, med_id, pid in rows:
-        out[pid][0].append(ScheduleSpec(s.id, med_id, s.time_of_day, s.days_of_week, s.start_date))
+        out[pid][0].append(ScheduleSpec(s.id, med_id, s.time_of_day, s.days_of_week, s.start_date, s.ended_at))
     for lg in db.scalars(
         select(DoseLog).where(
             DoseLog.patient_id.in_(patient_ids), DoseLog.scheduled_date >= start, DoseLog.scheduled_date <= end

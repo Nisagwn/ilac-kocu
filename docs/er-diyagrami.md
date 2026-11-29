@@ -15,6 +15,7 @@ erDiagram
     medication_schedules ||--o{ reminder_logs : "schedule_id"
     users ||--o{ push_subscriptions : "user_id"
     patients ||--o{ measurements : "patient_id"
+    patients ||--o{ daily_notes : "patient_id"
     patients ||--o{ coach_messages : "patient_id"
     patients ||--o{ alerts : "patient_id"
     users |o--o{ education_contents : "reviewed_by"
@@ -83,6 +84,8 @@ erDiagram
         time time_of_day
         string days_of_week
         date start_date
+        datetime ended_at
+        boolean is_current
     }
     dose_logs {
         int id PK
@@ -106,6 +109,11 @@ erDiagram
         string p256dh
         string auth
         datetime created_at
+    }
+    daily_notes {
+        int patient_id PK, FK
+        date day PK
+        text text
     }
     measurements {
         int id PK

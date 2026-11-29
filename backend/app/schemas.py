@@ -138,7 +138,7 @@ class MedicationOut(ORM):
     active: bool
     catalog_id: int | None = None
     verified: bool = False
-    schedules: list[ScheduleOut]
+    schedules: list[ScheduleOut] = Field(validation_alias="current_schedules")
 
 
 # ---------- Doses ----------

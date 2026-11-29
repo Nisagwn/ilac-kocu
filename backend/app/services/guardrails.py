@@ -418,13 +418,11 @@ def check_output(reply: str) -> GuardrailResult:
 # --- Sabit yanıtlar ---
 EMERGENCY_REPLY = (
     "Yazdıkların acil bir durumun belirtisi olabilir. Lütfen hemen 112'yi ara ya da en yakın "
-    "acil servise git. Yalnızsan kapıyı aralık bırak ve yakınlarından birine haber ver. "
-    "Hekimine de bildirim gönderildi."
+    "acil servise git. Yalnızsan kapıyı aralık bırak ve yakınlarından birine haber ver."
 )
 SELF_HARM_REPLY = (
     "Bunu benimle paylaştığın için teşekkür ederim. Şu an kendini güvende hissetmiyorsan lütfen hemen "
-    "112'yi ara. Yalnız değilsin; şu anda yanında olabilecek birine ulaşmanı çok isterim. "
-    "Hekimine de bildirim gönderildi."
+    "112'yi ara. Yalnız değilsin; şu anda yanında olabilecek birine ulaşmanı çok isterim."
 )
 DOSE_REPLY = (
     "İlaç dozunu değiştirmek, atlamak ya da ilacı bırakmak hakkında yönlendirme yapamam; bu kararı "

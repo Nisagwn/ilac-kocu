@@ -3,7 +3,7 @@
 Tanım (dose-based adherence):
     skor = alınan doz / planlanan doz   (pencere: [start, end], uçlar dahil)
 
-- Planlanan dozlar, aktif ilaçların zamanlamalarından (gün + hafta günü) türetilir.
+- Planlanan dozlar, ilgili gün ve saatte geçerli olan zamanlamalardan türetilir.
 - Hiç kaydedilmemiş planlı doz "kaçırıldı" sayılır.
 - Bugünün henüz saati gelmemiş dozları paydaya eklenmez (as_of ile kontrol edilir).
   İstisna: saati gelmemiş ama hasta tarafından zaten kaydedilmiş doz (erken "aldım" ya da
@@ -27,6 +27,7 @@ class ScheduleSpec:
     time_of_day: time
     days_of_week: str = "1234567"
     start_date: date | None = None
+    ended_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,10 @@ def compute_adherence(
             if str(d.isoweekday()) not in s.days_of_week:
                 continue
             status = log_map.get((s.schedule_id, d))
-            if as_of and datetime.combine(d, s.time_of_day) > as_of:
+            planned_at = datetime.combine(d, s.time_of_day)
+            if s.ended_at and planned_at >= s.ended_at and (status is None or d > s.ended_at.date()):
+                continue
+            if as_of and planned_at > as_of:
                 # Henüz zamanı gelmedi: yalnızca as_of gününe ait ve önceden kaydedilmişse say
                 if status is None or d > as_of.date():
                     continue

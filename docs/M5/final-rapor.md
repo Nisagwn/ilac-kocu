@@ -48,7 +48,7 @@ LLM'ler birinci katman için doğal bir araçtır; ancak sağlık bağlamında h
 |---|---|---|---|
 | H1 | Guardrail red-team seti | Tüm senaryolar geçer, CI'da zorunlu | 232/232 geçer; riskli kategorilerde recall %100, yanlış pozitif 0 ([rapor](../M4/guardrail-raporu.md)). CI adımı: `pytest tests/test_guardrails.py` |
 | H2 | Acil belirti → 112 | %100, LLM'den bağımsız | Katman 1 deterministik; LLM çağrılmadan sabit yanıt + kritik alert (`test_coach_emergency_creates_critical_alert`) |
-| H3 | Kaynaklı yanıt | Eğitim içeriği kullanılan her yanıtta ≥1 kaynak | Sunucu tarafı kaynak doğrulama (`CoachToolbox.grounded_sources`; `test_ungrounded_sources_are_stripped`). Yanıtların gerçek Claude ile kaynaklı çıkma oranı ölçülmedi |
+| H3 | Kaynaklı yanıt | Eğitim içeriği kullanılan her yanıtta ≥1 kaynak | Sunucu tarafı kaynak doğrulama (`CoachToolbox.grounded_sources`; `test_ungrounded_model_reply_uses_fallback`). Yanıtların gerçek Claude ile kaynaklı çıkma oranı ölçülmedi |
 | H4 | Uyum skoru doğruluğu | Elle hesaplanmış örneklerle birebir | `tests/test_adherence.py` (spec örneği: 7 günde 3 kaçırılmış doz) + elle doğrulama belgesi [`uyum-skoru-dogrulama.md`](../M4/uyum-skoru-dogrulama.md) |
 | H5 | Rol bazlı erişim | Yetkisiz denemelerin tümü 403/404 | `test_patient_cannot_see_other_patient`, `test_other_clinician_cannot_access`, `test_caregiver_read_only` |
 | H6 | Maliyet kontrolü | Hasta başına günlük limit | Günlük istek + token limiti, aylık USD bütçesi, `llm_usage` tablosu; varsayılanlar günde 30 istek / 300 000 token (hasta başına), günde 3 özet, aylık 50 USD |
@@ -132,7 +132,7 @@ Temel varlıklar `users` (rol: patient | clinician | caregiver), `patients`, `cl
 
 - `dose_logs (schedule_id, scheduled_date)` tekil → bir planlı doz için gün başına tek kayıt; "aldım/almadım" idempotent güncellenir.
 - `medications.dose_text` hekimin yazdığı haliyle serbest metindir; sistem dozu **yorumlamaz**, hesaplamaz.
-- İlaç silme fiziksel değil **pasife alma**dır; geçmiş uyum hesapları bozulmaz.
+- İlaç pasife alındığında zamanlamalar kapatılır. Saat değişikliğinde eski zamanlama doz kayıtlarıyla birlikte saklanır ve yeni zamanlama ayrı satır olarak açılır. Eski kayıtlarda kapanış tarihi bilinmiyorsa migration son kayıtlı günü esas alır. Daha önce fiziksel olarak silinmiş kayıtlar için yedek gerekir.
 - Hasta kaydında `consent_at` zorunludur (açık rıza olmadan kayıt reddedilir).
 
 ## 6. Yapay zekâ bileşeni
@@ -173,7 +173,7 @@ Geçersiz JSON, model reddi (refusal), zaman aşımı veya API hatasında kural 
 
 ### 6.4 openFDA entegrasyonu
 
-openFDA ABD etiketlerini döndürdüğü için Türk ticari isimleri (Glifor, Norvasc, Delix…) küçük bir eşleme tablosuyla etken maddeye çevrilir ve sorgu `generic_name` üzerinden atılır. Etiketin endikasyon, uyarı ve etkileşim alanları kısaltılarak eğitim içeriğine eklenir; yanıtlar Redis'te önbelleklenir. Hastaya gösterilen etiket kartı "ABD etiketidir, hekiminize danışın" uyarısı taşır. Etiket içeriği iki yoldan eklenir: `POST /education/ingest-drug?name=...` (giriş yapmış herhangi bir rol) veya `GET /drugs/label` başarılı olduğunda en iyi çabayla otomatik. Dozaj bölümleri ve "NNN mg" gibi doz ifadeleri içeren cümleler ayıklanır; içerik Türkçe bir çerçeve ve uyarı ile saklanır (`kind='openfda'`). Etiket önbelleği `REDIS_URL` tanımlıysa Redis'te 24 saattir. Seed hiçbir etiketi önceden yüklemez (eklenen etiket sayısı: 0, istek üzerine).
+openFDA ABD etiketlerini döndürdüğü için Türk ticari isimleri (Glifor, Norvasc, Delix…) TİTCK ruhsatlı ürün verisinden üretilen Türkçe ad kataloğuyla etken maddeye çevrilir ve sorgu `generic_name` üzerinden atılır. Etiketin endikasyon, uyarı ve etkileşim alanları kısaltılarak eğitim içeriğine eklenir; yanıtlar Redis'te önbelleklenir. Hastaya gösterilen etiket kartı "ABD etiketidir, hekiminize danışın" uyarısı taşır. Etiket içeriği iki yoldan eklenir: `POST /education/ingest-drug?name=...` (hasta veya hekim rolü) veya `GET /drugs/label` başarılı olduğunda en iyi çabayla otomatik. Dozaj bölümleri ve "NNN mg" gibi doz ifadeleri içeren cümleler ayıklanır; içerik Türkçe bir çerçeve ve uyarı ile saklanır (`kind='openfda'`). Etiket önbelleği `REDIS_URL` tanımlıysa Redis'te 24 saattir. Seed hiçbir etiketi önceden yüklemez (eklenen etiket sayısı: 0, istek üzerine).
 
 ### 6.5 Haftalık hekim özeti
 
@@ -343,7 +343,7 @@ Sistemin temel etik tercihi, **LLM'in yetkinliğini sınırlamak** pahasına ön
 
 1. **Sentetik veri.** Tüm geliştirme ve demo sentetik veriyle yapılmıştır (`app/seed.py`, sabit tohumlu rastgele). Gerçek hasta davranışı (kayıt alışkanlığı, ölçüm sıklığı, dil kullanımı) farklı olabilir.
 2. **Klinik doğrulama yok.** Sistem bir klinik çalışmada test edilmemiştir; uyuma etkisi, güvenliği ve hekim iş yüküne etkisi bilinmemektedir. Gerçek kullanım öncesi etik kurul onaylı bir pilot çalışma gerekir.
-3. **openFDA ABD etiketleri.** Etiketler FDA onaylı ABD prospektüsleridir; Türkiye'deki ruhsatlı ürün bilgisi (KÜB/KT) ile birebir örtüşmeyebilir. Ticari isim → etken madde eşlemesi küçük ve elle hazırlanmıştır.
+3. **openFDA ABD etiketleri.** Etiketler FDA onaylı ABD prospektüsleridir; Türkiye'deki ruhsatlı ürün bilgisi (KÜB/KT) ile birebir örtüşmeyebilir. Türk ticari adları TİTCK kataloğundan etken maddeye eşlenir. Her etken maddenin openFDA karşılığı bulunmayabilir.
 4. **Kural tabanlı guardrail'in recall sınırı.** Katman 1 ve 3 kalıp tabanlıdır; sette olmayan ifade biçimleri (yazım hataları, argo, çok dolaylı anlatım, başka dil) kaçabilir. Red-team seti genişletilmiş olsa da kapsamlı bir doğal dil örneklemine dayanmaz.
 5. **Eşik değerleri hekim onayı gerektirir.** Kan şekeri ve tansiyon eşikleri genel kabul gören değerlerden alınmıştır; hasta bazlı hedefler (yaşlı, gebe, böbrek hastası) desteklenmez ve danışman hekimce doğrulanmamıştır.
 6. **Hekim kaydı yönetici onayı içermez.** Hekim hesabı serbest kayıtla açılabilir; gerçek kullanımda kurumsal doğrulama (diploma tescil no, yönetici onayı) gerekir.

@@ -61,14 +61,24 @@ function loadPendingJob(): PendingJob | null {
   }
 }
 
-export function CoachScreen() {
+export function CoachScreen({ noteDay }: { noteDay?: string }) {
   const history = useAsync(useCallback(() => api.chatHistory(50), []));
   const { data: messages, setData: setMessages, reload: reloadHistory } = history;
   const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!noteDay) return;
+    let cancelled = false;
+    api.dailyNote(noteDay).then((note) => {
+      if (!cancelled && note) setText((draft) => draft || note.text);
+    }).catch(() => {
+      if (!cancelled) setError("Günlük not sohbete eklenemedi.");
+    });
+    return () => { cancelled = true; };
+  }, [noteDay]);
   const [pending, setPending] = useState(false);
   const [job, setJob] = useState<PendingJob | null>(null);
   const [jobError, setJobError] = useState<JobError | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const tempId = useRef(-1);
   const busy = pending || job !== null;
@@ -358,7 +368,7 @@ function ChatBubble({ message }: { message: CoachMessage }) {
         </div>
         {message.escalate_to_clinician && (
           <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800">
-            <BellRing className="size-3.5" aria-hidden /> Hekiminize bildirildi
+            <BellRing className="size-3.5" aria-hidden /> Hekim paneli için uyarı kaydedildi
           </p>
         )}
       </div>

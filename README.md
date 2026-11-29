@@ -35,6 +35,7 @@ Tip 2 diyabet ve hipertansiyon hastalarının ilaç ve ölçüm takibini yaptı�
 |---|---|---|
 | Hasta (mobil) | `/bugun` | Günün dozları, tek dokunuşla "aldım / almadım", hatırlatma aç/kapat |
 | | `/olcum` | Kan şekeri / tansiyon girişi, hedef bantlı 30 günlük grafik |
+| | `/bugun` günlük not | Tarihe göre özel not kaydı ve koçta taslak açma |
 | | `/koc` | Koç sohbeti; acil yanıt kırmızı kart + "112'yi ara", kaynaklar yanıtın altında |
 | | `/ilaclar` | İlaç planı, openFDA bilgi kartı |
 | | `/ozet` | Haftalık özet |
@@ -162,6 +163,7 @@ erDiagram
     medication_schedules ||--o{ reminder_logs : "schedule_id"
     users ||--o{ push_subscriptions : "user_id"
     patients ||--o{ measurements : "patient_id"
+    patients ||--o{ daily_notes : "patient_id"
     patients ||--o{ coach_messages : "patient_id"
     patients ||--o{ alerts : "patient_id"
     users |o--o{ education_contents : "reviewed_by"
@@ -230,6 +232,8 @@ erDiagram
         time time_of_day
         string days_of_week
         date start_date
+        datetime ended_at
+        boolean is_current
     }
     dose_logs {
         int id PK
@@ -253,6 +257,11 @@ erDiagram
         string p256dh
         string auth
         datetime created_at
+    }
+    daily_notes {
+        int patient_id PK, FK
+        date day PK
+        text text
     }
     measurements {
         int id PK
@@ -405,6 +414,8 @@ mesaj → [Katman 1: girdi filtresi] → [bütçe/limit] → Claude tool-use dö
 - **Yedek:** API anahtarı yok, limit doldu, API hatası/zaman aşımı/ret ya da geçersiz JSON → kural tabanlı koç (`guardrail_action=llm_fallback` veya `budget_exceeded`). Haftalık hekim anlatısı üretilemezse deterministik şablon.
 - **Haftalık anlatı:** LLM, hekim için olgusal bir Türkçe anlatı yazar ("Dikkat:" bayraklarıyla); çıktı doğrulayıcıdan geçer, yasal uyarı eklenir, hasta/gün/veri parmak izi başına önbelleğe alınır. Yanıtta `narrative_source` ve `missed_by_time_of_day` alanları da bulunur.
 - **Gizlilik:** LLM'e ad, e-posta veya kullanıcı kimliği gönderilmez; yalnızca mesaj ve sayısal özetler.
+
+Acil yönlendirmeler sabit mesaj kullanır. Diğer model yanıtlarında doğrulanmış bir kaynak yoksa güvenli yedek devreye girer.
 
 Ayrıntı: [final rapor §6](docs/M5/final-rapor.md#6-yapay-zekâ-bileşeni) · Uygulama: [`backend/app/services/llm/`](backend/app/services/llm/) (`coach_agent.py`, `patient_data.py`, `budget.py`, `pricing.py`, `narrative.py`) · Uyum skoru doğrulaması: [`docs/M4/uyum-skoru-dogrulama.md`](docs/M4/uyum-skoru-dogrulama.md)
 

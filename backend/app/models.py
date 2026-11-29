@@ -138,6 +138,10 @@ class Medication(Base):
         back_populates="medication", cascade="all, delete-orphan"
     )
 
+    @property
+    def current_schedules(self) -> list["MedicationSchedule"]:
+        return [schedule for schedule in self.schedules if schedule.is_current]
+
 
 class DrugCatalog(Base):
     """İlaç kataloğu: etken madde (generic) başına bir satır; TR ve ABD ticari adları bağlıdır.
@@ -173,6 +177,10 @@ class MedicationSchedule(Base):
     days_of_week: Mapped[str] = mapped_column(String(7), default="1234567")
     start_date: Mapped[date] = mapped_column(Date, default=lambda: utcnow().date())
 
+    # Yerel plan saatiyle karşılaştırılan, bitişi dışlayan kesim anı.
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
     medication: Mapped[Medication] = relationship(back_populates="schedules")
 
 
@@ -199,6 +207,14 @@ class ReminderLog(Base):
     schedule_id: Mapped[int] = mapped_column(ForeignKey("medication_schedules.id", ondelete="CASCADE"))
     scheduled_date: Mapped[date] = mapped_column(Date)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DailyNote(Base):
+    __tablename__ = "daily_notes"
+
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
 
 
 class PushSubscription(Base):

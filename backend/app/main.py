@@ -12,6 +12,7 @@ from app.routers import (
     alerts,
     auth,
     coach,
+    daily_notes,
     doses,
     drugs,
     education,
@@ -76,7 +77,7 @@ setup_tracing(app)  # yalnızca OTEL_EXPORTER_OTLP_ENDPOINT tanımlıysa (Jaeger
 
 # İş uçları /v1 altında. Sürümsüz eski yollar geriye dönük uyum için bir süre kalır: OpenAPI'de görünmez,
 # yanıtlarına "Deprecation: true" eklenir. Üst düzey kaynak yolları (resources) yalnızca /v1'de.
-for r in (auth, patients, medications, doses, measurements, alerts, drugs, education, coach, summaries, push):
+for r in (auth, patients, medications, doses, measurements, alerts, drugs, education, coach, summaries, push, daily_notes):
     app.include_router(r.router, prefix=API_PREFIX)
     app.include_router(r.router, include_in_schema=False)
 app.include_router(resources.router, prefix=API_PREFIX)

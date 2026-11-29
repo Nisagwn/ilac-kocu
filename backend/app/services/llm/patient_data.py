@@ -59,7 +59,7 @@ def missed_by_time_slot(db: Session, patient_id: int, days: int = 7, now: dateti
     start = end - timedelta(days=days - 1)
     rows = db.execute(
         select(MedicationSchedule, Medication.id).join(Medication)
-        .where(Medication.patient_id == patient_id, Medication.active.is_(True))
+        .where(Medication.patient_id == patient_id)
     ).all()
     logs = db.scalars(
         select(DoseLog).where(DoseLog.patient_id == patient_id, DoseLog.scheduled_date >= start,
@@ -67,7 +67,7 @@ def missed_by_time_slot(db: Session, patient_id: int, days: int = 7, now: dateti
     ).all()
     out: dict[str, dict] = {}
     for sched, med_id in rows:
-        spec = ScheduleSpec(sched.id, med_id, sched.time_of_day, sched.days_of_week, sched.start_date)
+        spec = ScheduleSpec(sched.id, med_id, sched.time_of_day, sched.days_of_week, sched.start_date, sched.ended_at)
         own_logs = [LogSpec(lg.schedule_id, lg.scheduled_date, lg.status == DoseStatus.taken)
                     for lg in logs if lg.schedule_id == sched.id]
         res = compute_adherence([spec], own_logs, start, end, as_of=local_now)
@@ -159,7 +159,7 @@ def medications_payload(db: Session, patient_id: int) -> dict:
                 "dose_text": m.dose_text,
                 "schedule": [
                     {"time": s.time_of_day.strftime("%H:%M"), "days_of_week": s.days_of_week}
-                    for s in sorted(m.schedules, key=lambda s: s.time_of_day)
+                    for s in sorted(m.current_schedules, key=lambda s: s.time_of_day)
                 ],
             }
             for m in meds

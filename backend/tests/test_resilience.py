@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from app.config import get_settings
-from app.models import CoachJob, CoachMessage, Patient, PushSubscription, WeeklySummary
+from app.models import CoachJob, CoachMessage, Measurement, MeasurementType, Patient, PushSubscription, WeeklySummary
 from app.redis_client import reset_redis
 from app.scripts import dlq as dlq_cli
 from app.services import circuit_breaker as cb
@@ -489,11 +489,21 @@ def test_weekly_summaries_generated_stored_and_notified(client, db, patient, cli
 
     sender = FakeSender()
     monday = datetime(2026, 10, 19, 4, 0, tzinfo=UTC)  # 07:00 Europe/Istanbul
+    local_midnight = monday - timedelta(hours=7)
+    db.add_all([
+        Measurement(patient_id=pid, type=MeasurementType.glucose_fasting, value=111, unit="mg/dL",
+                    measured_at=local_midnight - timedelta(seconds=1)),
+        Measurement(patient_id=pid, type=MeasurementType.glucose_fasting, value=222, unit="mg/dL",
+                    measured_at=local_midnight),
+    ])
+    db.commit()
     res = generate_weekly_summaries(db, now=monday, sender=sender)
     assert res == {"created": 1, "skipped": 0, "failed": 0, "notified": 1}
     row = db.query(WeeklySummary).one()
     assert row.patient_id == pid and str(row.period_end) == "2026-10-18" and str(row.period_start) == "2026-10-12"
     assert row.data["narrative"] and row.narrative_source == "template"
+    glucose, = row.data["measurements"]
+    assert glucose["count"] == 1 and glucose["avg"] == 111
     payload = sender.calls[0][1]
     assert payload["title"] == "Haftalık özetler hazır" and "1 hastanızın" in payload["body"]
 
@@ -512,7 +522,6 @@ def test_summaries_endpoint_returns_latest_stored_summary(client, db, patient, c
     generate_weekly_summaries(db, now=datetime.now(UTC), sender=FakeSender())
     stored = client.get(f"/summaries/{pid}", headers=h).json()
     assert stored["stored"] is True and stored["period_end"] and stored["narrative"]
-    assert stored["adherence"] == live["adherence"]
     assert "stored" not in client.get(f"/summaries/{pid}?source=live", headers=h).json()
     # yetki aynı: başka hasta göremez
     _, oh = register(client, "ali@example.com")

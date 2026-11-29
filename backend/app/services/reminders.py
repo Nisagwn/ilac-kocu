@@ -42,7 +42,7 @@ def due_schedules(db: Session, now: datetime) -> list[tuple[MedicationSchedule, 
         select(MedicationSchedule, Medication, Patient)
         .join(Medication, MedicationSchedule.medication_id == Medication.id)
         .join(Patient, Medication.patient_id == Patient.id)
-        .where(Medication.active.is_(True))
+        .where(Medication.active.is_(True), MedicationSchedule.ended_at.is_(None))
     ).all()
 
     due = []

@@ -82,7 +82,8 @@ kullanmazsın.
 
 ## Çıktı
 Son yanıtını yalnızca istenen JSON şemasında verirsin: message (hastaya gidecek Türkçe metin), risk_level, \
-escalate_to_clinician, source_ids (kullandığın search_education id'leri; WHO için 0; kaynak kullanmadıysan boş liste)."""
+escalate_to_clinician, source_ids (kullandığın search_education id'leri; genel ilaç uyumu için WHO id'si 0). \
+Acil yönlendirmede kaynak şartı yoktur. Diğer yanıtlarda destekleyici bir kaynak yoksa uygulama güvenli yedeğe geçer."""
 
 _DAYS = {"type": "integer", "enum": [7, 30], "description": "Geriye dönük gün sayısı: 7 veya 30."}
 
@@ -281,7 +282,18 @@ class ClaudeCoachProvider:
                 # dışı çıktı) sağlayıcının yanıt verdiği anlamına gelir ve devreyi açmaz.
                 with breaker.guard(ignore=(LlmError,)):
                     reply = self._run(db, patient, message, totals)
-                return self._repair_if_blocked(reply, totals)
+                if reply.risk_level == RiskLevel.emergency:
+                    return reply.model_copy(update={"message": gr.EMERGENCY_REPLY, "sources": []})
+                reply = self._repair_if_blocked(reply, totals)
+                if reply.sources or not gr.check_output(reply.message).allowed:
+                    return reply
+                obs.outcome = "ungrounded"
+                if reply.escalate_to_clinician:
+                    return reply.model_copy(update={"message": gr.BLOCKED_OUTPUT_REPLY,
+                                                   "guardrail_action": "ungrounded_output"})
+                return self.fallback.reply(db, patient, message).model_copy(
+                    update={"guardrail_action": "ungrounded_output"}
+                )
             except CircuitOpenError:
                 obs.outcome = "circuit_open"
                 return self._fallback_reply(db, patient, message)

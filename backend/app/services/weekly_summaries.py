@@ -5,7 +5,7 @@ lider worker'da çalışır (app/services/leader.py). Her aktif hasta için geç
 `weekly_summary()` ile üretilir ve `weekly_summaries` tablosuna yazılır. Anlatı LLM bütçesine, günlük özet
 sınırına ve devre kesiciye tabidir (açıksa şablon). Aynı (hasta, dönem) için ikinci çalıştırma kayıt eklemez.
 
-Aktif hasta: onam vermiş ve aktif ilacı ya da dönem içinde ölçümü olan hasta.
+Aktif hasta: onam vermiş ve aktif ilacı, dönem içinde kapanan planı veya ölçümü olan hasta.
 
 Hekim bildirimi: hastası için özet üretilen her hekime TEK web push ("N hastanızın haftalık özeti hazır");
 kilit ekranında hasta adı/sağlık verisi yer almaz. VAPID yapılandırılmamışsa push atlanır; özetler yine
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import exists, select
@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.models import Clinician, Measurement, Medication, Patient, WeeklySummary
+from app.models import Clinician, Measurement, Medication, MedicationSchedule, Patient, WeeklySummary
 from app.services.push import PushSender, send_to_user, webpush_sender
 from app.services.summary import weekly_summary
 
@@ -39,11 +39,24 @@ def _period(now: datetime, tz: str) -> tuple:
     return end - timedelta(days=PERIOD_DAYS - 1), end
 
 
-def active_patient_ids(db: Session, since: datetime) -> list[int]:
+def active_patient_ids(db: Session, start: date, end: date, tz: ZoneInfo) -> list[int]:
+    local_start = datetime.combine(start, time.min)
+    since = local_start.replace(tzinfo=tz).astimezone(UTC)
+    until = datetime.combine(end + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
     has_med = exists().where(Medication.patient_id == Patient.id, Medication.active.is_(True))
-    has_meas = exists().where(Measurement.patient_id == Patient.id, Measurement.measured_at >= since)
-    return list(db.scalars(
-        select(Patient.id).where(Patient.consent_at.is_not(None), has_med | has_meas).order_by(Patient.id)))
+    had_schedule = exists(
+        select(MedicationSchedule.id).join(Medication).where(
+            Medication.patient_id == Patient.id,
+            MedicationSchedule.start_date <= end,
+            MedicationSchedule.ended_at >= local_start,
+        )
+    )
+    has_meas = exists().where(
+        Measurement.patient_id == Patient.id, Measurement.measured_at >= since, Measurement.measured_at < until
+    )
+    return list(db.scalars(select(Patient.id).where(
+        Patient.consent_at.is_not(None), has_med | had_schedule | has_meas
+    ).order_by(Patient.id)))
 
 
 def notification_payload(count: int) -> dict:
@@ -59,12 +72,12 @@ def generate_weekly_summaries(db: Session, now: datetime | None = None, llm_clie
     created = skipped = failed = 0
     per_clinician: Counter[int] = Counter()
 
-    for pid in active_patient_ids(db, now - timedelta(days=PERIOD_DAYS)):
+    for pid in active_patient_ids(db, start, end, ZoneInfo(s.timezone)):
         if db.scalar(select(WeeklySummary.id).where(WeeklySummary.patient_id == pid, WeeklySummary.period_end == end)):
             skipped += 1
             continue
         try:
-            data = weekly_summary(db, pid, days=PERIOD_DAYS, llm_client=llm_client, now=now)
+            data = weekly_summary(db, pid, days=PERIOD_DAYS, llm_client=llm_client, now=now, period_end=end)
             db.add(WeeklySummary(patient_id=pid, period_start=start, period_end=end, data=data,
                                  narrative_source=data.get("narrative_source"), generated_at=now))
             db.commit()
