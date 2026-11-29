@@ -119,7 +119,7 @@ def test_coach_llm_metrics_ok_and_tokens_and_guardrail(db, pat):
     before_cost = sample("llm_cost_usd_total", purpose="coach", model=model)
     before_none = sample("coach_guardrail_actions_total", action="none")
 
-    provider, _ = provider_with([final("Harika gidiyorsun!", inp=1000, out=200)])
+    provider, _ = provider_with([final("Harika gidiyorsun!", source_ids=[0], inp=1000, out=200)])
     reply = handle_message(db, pat, "Bu hafta nasılım?", provider=provider)
     db.commit()
     assert reply.guardrail_action is None
