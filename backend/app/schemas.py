@@ -24,6 +24,13 @@ class RegisterIn(BaseModel):
     title: str | None = None
     institution: str | None = None
 
+    @field_validator("password")
+    @classmethod
+    def validate_bcrypt_password_length(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Parola bcrypt sınırı olan 72 UTF-8 baytı aşamaz")
+        return value
+
     @model_validator(mode="after")
     def validate_registration_role_and_consent(self):
         if self.role == Role.clinician:
