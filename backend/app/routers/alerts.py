@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
-from app.deps import DB, CurrentUser, get_patient_for_read, require_roles
+from app.deps import DB, CurrentUser, get_patient_for_read, record_patient_reads, require_roles
 from app.models import Alert, Patient, Role, User
 from app.pagination import MAX_LIMIT, paginate, set_next_cursor_headers
 from app.schemas import AlertOut
@@ -40,6 +40,7 @@ def my_open_alerts(db: DB, user: Annotated[User, Depends(require_roles(Role.clin
         .where(Patient.clinician_id == user.clinician.id, Alert.acknowledged_at.is_(None))
         .order_by(Alert.created_at.desc())
     ).all()
+    record_patient_reads(db, user, [a.patient_id for a in alerts])
     order = {"critical": 0, "warning": 1, "info": 2}
     return sorted(alerts, key=lambda a: order[a.severity.value])
 

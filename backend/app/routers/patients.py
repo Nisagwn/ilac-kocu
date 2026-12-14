@@ -6,7 +6,10 @@ from pydantic import BaseModel
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import joinedload
 
-from app.deps import DB, CurrentUser, get_own_patient, get_patient_for_read, get_patient_for_write, require_roles
+from app.deps import (
+    DB, CurrentUser, get_own_patient, get_patient_for_read, get_patient_for_write,
+    record_patient_reads, require_roles,
+)
 from app.models import AccessLog, Alert, Measurement, Patient, PatientCaregiver, Role, Severity, User
 from app.schemas import (
     AddCaregiverIn,
@@ -48,6 +51,9 @@ def list_patients(db: DB, user: CurrentUser):
         ).all()
     else:
         patients = [get_own_patient(db, user)]
+
+    # Dashboard satırları da hasta verisi içerir; erişimleri KVKK kaydına tek seferde yaz.
+    record_patient_reads(db, user, [p.id for p in patients])
 
     # Hasta sayısından bağımsız sabit sayıda sorgu (N+1 yok): uyum girdileri, uyarı ve son ölçüm toplu çekilir
     ids = [p.id for p in patients]

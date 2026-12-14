@@ -93,22 +93,42 @@ def can_read_patient(db: Session, user: User, patient: Patient) -> bool:
     return False
 
 
-def _record_access(db: Session, user: User, patient: Patient) -> None:
+def _record_access(db: Session, user: User, patient: Patient, *, commit: bool = True) -> bool:
     """Hasta dışındaki bir aktörün erişimini kaydeder. Sağlık verisi değil, yalnızca üst veri yazılır."""
     if user.role == Role.patient:
-        return
+        return False
     ctx = db.info.get(_AUDIT_CTX)
     if ctx is None:  # HTTP isteği dışında (betik/test yardımcıları) kayıt yok
-        return
+        return False
     key = (user.id, patient.id)
     if key in ctx["seen"]:
-        return
+        return False
     ctx["seen"].add(key)
     db.add(AccessLog(
         actor_user_id=user.id, actor_role=user.role.value, patient_id=patient.id,
         action="read" if ctx["method"] in ("GET", "HEAD") else "write", path=ctx["path"],
     ))
-    db.commit()
+    if commit:
+        db.commit()
+    return True
+
+
+def record_patient_reads(db: Session, user: User, patient_ids: list[int]) -> None:
+    """Toplu liste uçlarında döndürülen hastaların erişimini tek transaction ile kaydeder.
+
+    Çağıran sorgu hasta erişim kapsamını (atanmış hekim/bağlı bakım veren) önceden filtrelemelidir;
+    burada da ikinci bir yetki kontrolü yapılır.
+    """
+    if user.role == Role.patient or not patient_ids:
+        return
+    unique_ids = set(patient_ids)
+    patients = db.scalars(select(Patient).where(Patient.id.in_(unique_ids))).all()
+    recorded = False
+    for patient in patients:
+        if can_read_patient(db, user, patient):
+            recorded = _record_access(db, user, patient, commit=False) or recorded
+    if recorded:
+        db.commit()
 
 
 def get_patient_for_read(db: Session, user: User, patient_id: int, *, audit: bool = True) -> Patient:
