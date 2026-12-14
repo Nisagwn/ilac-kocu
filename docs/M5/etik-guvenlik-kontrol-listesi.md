@@ -30,12 +30,13 @@ Durum: ✅ karşılandı · ⚠️ kısmen / bilinen sınırlılık · ⏳ bekli
 | Yetki kararları backend'de, her istekte | ✅ | `backend/app/deps.py` → `get_patient_for_read`, `get_patient_for_write`, `require_roles` |
 | Hasta başka hastayı göremez (404) | ✅ | `tests/test_api.py::test_patient_cannot_see_other_patient` |
 | Hekim yalnızca atanmış hastaları görür | ✅ | `tests/test_api.py::test_clinician_access_flow`, `::test_other_clinician_cannot_access` |
+| Hekim hesabı herkese açık kayda kapalı, yalnızca doğrulanmış hekim erişebilir | ✅ / ⚠️ | `backend/app/schemas.py`, `backend/app/deps.py`, `backend/app/scripts/provision_clinician.py`; hesap öncesi kimlik doğrulaması yönetici tarafından manuel yapılır, otomatik sicil sorgusu yoktur |
 | Bakım veren salt okunur | ✅ | `tests/test_api.py::test_caregiver_read_only` |
 | Yetkisiz erişimde varlık sızdırılmaz (404, 403 değil) | ✅ | `deps.py` `_not_found`; yukarıdaki testler |
 | Frontend rol yönlendirmesi güvenlik sınırı değil, yalnızca UX | ✅ | `frontend/src/middleware.ts`; `frontend/README.md` |
 | Açık rıza olmadan hasta kaydı yok | ✅ / ⚠️ | `backend/app/schemas.py` `patient_needs_consent`; `tests/test_api.py::test_patient_requires_consent` — tek onay alanı, ayrıştırılmış rıza yok (`final-rapor.md` §12-14) |
 | Veri minimizasyonu (TC no, adres, telefon yok; doğum yılı) | ✅ | `backend/app/models.py` `Patient`; `docs/er-diyagrami.md` |
-| LLM'e ad / e-posta / kullanıcı kimliği gönderilmez | ✅ | `backend/app/services/llm/client.py`, `coach_agent.py`; `tests/test_coach_llm.py::test_no_personal_data_sent_to_llm` |
+| LLM'e giden metinde bilinen kimlik kalıplarını maskeleme | ⚠️ | `backend/app/services/llm/privacy.py`, `coach_agent.py`, hasta sohbet bilgilendirmesi; maskeleme tam anonimleştirme değildir, tanınmayan ad/adres/üçüncü kişi bilgisi kalabilir |
 | Tool şemalarında `patient_id` yok (sunucu bağlar) | ✅ | `backend/app/services/llm/coach_agent.py` (strict tool tanımları, `CoachToolbox`); `tests/test_coach_llm.py::test_patient_id_is_bound_server_side` (modelin verdiği kimlik yok sayılır) |
 | JWT httpOnly + SameSite=Lax (+ üretimde Secure) çerezde | ✅ | `frontend/src/app/api/auth/login/route.ts` |
 | Token tarayıcı JS'ine verilmez; aynı kökenli proxy | ✅ | `frontend/src/app/api/proxy/[...path]/route.ts`, `frontend/src/lib/api.ts` |

@@ -15,7 +15,7 @@ Tip 2 diyabet ve hipertansiyon hastalarının ilaç ve ölçüm takibini yaptı�
 - **Veriye dayalı koç:** Claude tool-use ile hastanın kendi uyum ve ölçüm verisini sorgular; uyum skorunu deterministik kod hesaplar, model yalnızca okur.
 - **Kaynaklı yanıt:** RAG (pgvector) ile kürate Türkçe eğitim içeriği; modelin gösterdiği kaynaklar sunucuda doğrulanır.
 - **Klinik triyaj:** hekim listesi kritik uyarı ve düşük uyuma göre sıralı; 30 günlük eğriler, doz takvimi, haftalık özet.
-- **Gizlilik tasarımda:** rol bazlı erişim (yetkisiz → 404), httpOnly çerez, LLM'e kimlik gönderilmez, service worker sağlık verisini önbelleğe almaz.
+- **Gizlilik tasarımda:** rol bazlı erişim (yetkisiz → 404), httpOnly çerez, LLM çağrısından önce bilinen e-posta/telefon/T.C. kimlik no kalıpları maskelenir; bu tam anonimleştirme değildir. Service worker sağlık verisini önbelleğe almaz.
 
 ## Durum
 
@@ -25,7 +25,7 @@ Tip 2 diyabet ve hipertansiyon hastalarının ilaç ve ölçüm takibini yaptı�
 | M2 — Veritabanı ve backend iskeleti | 13 Kas 2026 | ✅ `backend/` |
 | M3 — Arayüz ve dashboard (MVP) | 11 Ara 2026 | ✅ `frontend/` (Next.js PWA), web push + hatırlatma zamanlayıcısı, 102 backend testi |
 | M4 — Yapay zekâ bileşeni | 1 Oca 2027 | ✅ Claude tool-use koç, RAG (pgvector), maliyet limiti, 232 senaryoluk guardrail seti, 469 backend testi |
-| M5 — Final teslim | 17 Oca 2027 | ✅ rapor, kurulum, demo senaryosu (`docs/M5/`) — video kayıt bekliyor |
+| M5 — Final teslim | 17 Oca 2027 | ⚠️ rapor, kurulum ve demo senaryosu hazır (`docs/M5/`); demo videosu kaydı bekliyor |
 
 > **Not:** "Tarih" sütunu dersin ara teslim takvimidir ([`docs/PROJE_TANIMI.md`](docs/PROJE_TANIMI.md)). ✅ işareti, o teslimin kapsamındaki işin depoda tamamlandığını gösterir; teslim tarihi gelmemiş aşamalar henüz resmî olarak teslim edilmemiştir.
 
@@ -413,7 +413,7 @@ mesaj → [Katman 1: girdi filtresi] → [bütçe/limit] → Claude tool-use dö
 - **Model ve döngü:** `LLM_MODEL` boşsa doğrudan Anthropic API'de `claude-opus-5-5` (`claude-sonnet-5-5` daha ucuzdur), OpenRouter'da `anthropic/claude-sonnet-5.5`; `effort=low` (yalnızca Anthropic), `max_tokens=2048`, 30 sn zaman aşımı, tool-use döngüsünde istek başına en çok 4 model çağrısı (`LLM_MAX_TOOL_ITERATIONS`; son çağrıda `tool_choice=none`). Taslak yanıt çıktı filtresine takılırsa modelden bir kez yeniden yazması istenir (+1 çağrı); düzeltilen metin de aynı filtreden geçer. Tool'lar `strict`; sistem istemi ve tool tanımları prompt cache'lenir; geçmişten son 6 mesaj gönderilir.
 - **Yedek:** API anahtarı yok, limit doldu, API hatası/zaman aşımı/ret ya da geçersiz JSON → kural tabanlı koç (`guardrail_action=llm_fallback` veya `budget_exceeded`). Haftalık hekim anlatısı üretilemezse deterministik şablon.
 - **Haftalık anlatı:** LLM, hekim için olgusal bir Türkçe anlatı yazar ("Dikkat:" bayraklarıyla); çıktı doğrulayıcıdan geçer, yasal uyarı eklenir, hasta/gün/veri parmak izi başına önbelleğe alınır. Yanıtta `narrative_source` ve `missed_by_time_of_day` alanları da bulunur.
-- **Gizlilik:** LLM'e ad, e-posta veya kullanıcı kimliği gönderilmez; yalnızca mesaj ve sayısal özetler.
+- **Gizlilik:** LLM isteklerinden önce bilinen e-posta/telefon/T.C. kimlik no kalıpları ve hastanın kayıtlı tam adı/e-postası maskelenir. Serbest metinde kalan kişisel bilgiler yine sağlayıcıya gidebilir; bu tam anonimleştirme değildir.
 
 Acil yönlendirmeler sabit mesaj kullanır. Diğer model yanıtlarında doğrulanmış bir kaynak yoksa güvenli yedek devreye girer.
 
@@ -439,10 +439,10 @@ Sağlık verisi KVKK kapsamında özel nitelikli kişisel veridir; yaklaşım "p
 |---|---|
 | Rol bazlı erişim | Hasta yalnızca kendini; hekim yalnızca atanmış hastalarını (okuma + uyarı onayı); bakım veren bağlı hastayı salt okunur görür. Tüm kararlar backend'de ([`deps.py`](backend/app/deps.py)). |
 | Varlık sızdırmama | Yetkisiz erişimde 403 değil **404** |
-| Atamalar | Hekim ve bakım veren ataması hastanın kendisi tarafından yapılır |
+| Atamalar | Hasta yalnızca doğrulanmış hekim seçebilir; bakım veren atamasını da hasta yapar |
 | Açık rıza | Hasta kaydı rıza onayı olmadan reddedilir; onay zamanı saklanır |
 | Veri minimizasyonu | TC no, adres, telefon toplanmaz; doğum tarihi yerine doğum yılı |
-| LLM | Ad / e-posta / kimlik gönderilmez; tool'lara hasta kimliğini sunucu bağlar |
+| LLM | Bilinen kimlik kalıpları maskelenir; bu tam anonimleştirme garantisi değildir. Tool'lara hasta kimliğini sunucu bağlar |
 | Oturum | JWT yalnızca Next.js sunucusunda **httpOnly**, `SameSite=Lax` (üretimde `Secure`) çerezde; tarayıcı JS'i token'ı hiç görmez, tüm çağrılar aynı kökenli `/api/proxy` üzerinden |
 | Cihaz | Service worker `/api/*` yanıtlarını ve kişiye özel sayfaları **önbelleğe almaz** |
 | Erişim kaydı | Hekim/yakının her hasta verisi okuması `access_logs`'a yazılır (sağlık değeri olmadan); hasta kendi erişim geçmişini görür |
@@ -514,7 +514,8 @@ Tam liste: [final rapor §12](docs/M5/final-rapor.md#12-sınırlılıklar).
 - **openFDA ABD etiketlerini döndürür;** Türk ticari isimleri TİTCK ruhsatlı ürün listesinden üretilen katalogla ([`drug_catalog_tr.yaml`](backend/app/data/drug_catalog_tr.yaml), 230 etken madde, 932 marka; [openFDA belgesi](docs/M2/openfda-entegrasyonu.md)) etken maddeye çevrilir. Liste haftalık güncellenir; katalog elle `python -m app.scripts.import_titck` ile yenilenir.
 - **Kural tabanlı guardrail'lerin recall sınırı vardır;** çıktı doğrulayıcı, ölçüm eşikleri ve hekime yönlendirme ikinci savunma hattıdır.
 - **Eşik değerleri** genel kabul gören değerlerdir; danışman hekim onayı ve hasta bazlı hedefler gerekir.
-- **Hekim hesabı** serbest kayıtla açılır; gerçek kullanımda yönetici onayı gerekir.
+- **Hekim hesabı** herkese açık kayda kapalıdır. Yetkili yönetici, hekim kimliğini bağımsız kanaldan doğruladıktan sonra `cd backend && python -m app.scripts.provision_clinician` komutuyla hesabı oluşturmalıdır; otomatik sicil doğrulaması yoktur.
+- **LLM gizliliği:** İstek ve konuşma geçmişindeki e-posta, telefon ve 11 haneli T.C. kimlik no kalıpları ile kayıtlı hastanın tam adı/e-postası maskelenir. Serbest metindeki diğer kişisel bilgiler (ör. adres, üçüncü kişilerin adı) kalabilir; sağlayıcıya giden metin tam anonim değildir. Hastalar sohbet alanındaki bilgilendirmeyi görür.
 - **Zamanlayıcı tek liderde** (APScheduler ayrı `worker` servisinde; birden çok worker kopyasında PostgreSQL advisory lock ile yalnızca lider çalıştırır, `app/services/leader.py`). Sunucu kapalıyken kaçan hatırlatmalar sonradan gönderilmez.
 - **iOS'ta web push** yalnızca 16.4+ ve ana ekrana eklenmiş uygulamada çalışır.
 - **Koç yanıt kalitesi** insan/klinisyen değerlendirmesiyle ölçülmedi; `python -m scripts.eval_coach --live` (`backend/scripts/eval_coach.py`) 232 senaryoyu gerçek Claude'a karşı koşabilir (gelecek çalışma).
