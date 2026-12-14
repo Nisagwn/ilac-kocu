@@ -25,7 +25,9 @@ class RegisterIn(BaseModel):
     institution: str | None = None
 
     @model_validator(mode="after")
-    def patient_needs_consent(self):
+    def validate_registration_role_and_consent(self):
+        if self.role == Role.clinician:
+            raise ValueError("Hekim hesapları yalnızca yönetici tarafından doğrulanıp oluşturulabilir")
         if self.role == Role.patient and not self.consent:
             raise ValueError("Hasta kaydı için veri işleme onayı gereklidir")
         return self

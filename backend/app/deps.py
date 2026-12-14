@@ -58,6 +58,8 @@ def get_current_user(request: Request, db: DB, payload: TokenPayload) -> User:
     user = db.get(User, int(payload["sub"]))
     if user is None:
         raise _cred_exc()
+    if user.role == Role.clinician and (user.clinician is None or not user.clinician.is_verified):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")
     # Yeni istek: erişim kaydı bağlamını sıfırla (aynı istekte aynı hasta için tek satır yazılır)
     db.info[_AUDIT_CTX] = {"path": request.url.path[:255], "method": request.method, "seen": set()}
     return user
@@ -83,7 +85,8 @@ def can_read_patient(db: Session, user: User, patient: Patient) -> bool:
     if user.role == Role.patient:
         return patient.user_id == user.id
     if user.role == Role.clinician:
-        return user.clinician is not None and patient.clinician_id == user.clinician.id
+        return (user.clinician is not None and user.clinician.is_verified
+                and patient.clinician_id == user.clinician.id)
     if user.role == Role.caregiver:
         link = db.get(PatientCaregiver, (patient.id, user.id))
         return link is not None

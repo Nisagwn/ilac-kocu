@@ -88,6 +88,8 @@ class Clinician(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     title: Mapped[str | None] = mapped_column(String(80))
     institution: Mapped[str | None] = mapped_column(String(160))
+    # Public registration cannot create clinicians. An administrator verifies the account before access.
+    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     user: Mapped[User] = relationship(back_populates="clinician")
     patients: Mapped[list["Patient"]] = relationship(back_populates="clinician")

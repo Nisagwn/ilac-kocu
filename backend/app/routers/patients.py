@@ -159,7 +159,7 @@ def assign_clinician(data: AssignClinicianIn, db: DB, user: Annotated[User, Depe
     """Hasta, takip edecek hekimi e-posta ile seçer (veri paylaşımı hastanın onayıyla olur)."""
     p = get_own_patient(db, user)
     doc = db.scalar(select(User).where(User.email == data.clinician_email.lower(), User.role == Role.clinician))
-    if doc is None:
+    if doc is None or doc.clinician is None or not doc.clinician.is_verified:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Hekim bulunamadı")
     p.clinician_id = doc.clinician.id
     db.commit()

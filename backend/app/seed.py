@@ -108,6 +108,11 @@ def run() -> None:
     print(f"İlaç kataloğu (kürate TR): {created} eklendi, {updated} güncellendi. "
           "openFDA senkronu isteğe bağlı: python -m app.scripts.sync_drug_catalog")
     if db.scalar(select(User).where(User.email == "hasta@demo.local")):
+        # Demo clinicians are synthetic and explicitly trusted only for local demonstrations.
+        demo_doc = db.scalar(select(User).where(User.email == "hekim@demo.local", User.role == Role.clinician))
+        if demo_doc is not None and demo_doc.clinician is not None:
+            demo_doc.clinician.is_verified = True
+            db.commit()
         print("Demo verisi zaten var.")
         return
 
@@ -118,7 +123,7 @@ def run() -> None:
     db.add_all([doc_u, pat_u, cg_u])
     db.flush()
 
-    doc = Clinician(user_id=doc_u.id, title="Uzm. Dr.", institution="Demo Aile Sağlığı Merkezi")
+    doc = Clinician(user_id=doc_u.id, title="Uzm. Dr.", institution="Demo Aile Sağlığı Merkezi", is_verified=True)
     db.add(doc)
     db.flush()
     pat = Patient(user_id=pat_u.id, clinician_id=doc.id, birth_year=1961, has_diabetes=True,

@@ -20,6 +20,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+from app.models import Clinician, Role, User
+from app.security import hash_password
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -74,8 +76,20 @@ def patient(client):
 
 
 @pytest.fixture()
-def clinician(client):
-    return register(client, "dr.mehmet@example.com", role="clinician", title="Uzm. Dr.")
+def clinician(client, db):
+    # Clinicians are provisioned through a trusted path, never public registration.
+    email = "dr.mehmet@example.com"
+    user = User(email=email, password_hash=hash_password("sifre1234"), full_name="Dr. Mehmet", role=Role.clinician)
+    db.add(user)
+    db.flush()
+    doctor = Clinician(user_id=user.id, title="Uzm. Dr.", is_verified=True)
+    db.add(doctor)
+    db.commit()
+    response = client.post("/auth/login", data={"username": email, "password": "sifre1234"})
+    assert response.status_code == 200, response.text
+    user_out = {"id": user.id, "email": email, "full_name": user.full_name, "role": "clinician",
+                "clinician_id": doctor.id, "patient_id": None}
+    return user_out, {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def pytest_collection_modifyitems(config, items):
