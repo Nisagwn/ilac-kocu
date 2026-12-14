@@ -266,6 +266,10 @@ export function CoachScreen({ noteDay }: { noteDay?: string }) {
       {error && <ErrorState message={error} />}
       {jobError && <ErrorState message={jobError.message} onRetry={jobError.retry} />}
 
+      <p className="text-xs text-muted-foreground">
+        Yapay zekâ sağlayıcısı etkinse sohbet mesajları bu sağlayıcıya gönderilir. E-posta, telefon ve T.C. kimlik no
+        gibi bilinen biçimler maskelenir; bu tam anonimleştirme değildir. Adres veya başkalarına ait kişisel bilgi yazmayın.
+      </p>
       <form
         className="sticky bottom-20 flex items-end gap-2 rounded-xl border bg-background p-2 shadow-sm md:bottom-4"
         onSubmit={(e) => {

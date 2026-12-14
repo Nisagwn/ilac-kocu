@@ -28,6 +28,7 @@ from app.services.coach import WHO_SOURCE, CoachReply, RuleBasedCoach, Source, _
 from app.services.llm import patient_data
 from app.services.llm.budget import UsageTotals, check_budget, record_usage
 from app.services.llm.client import LlmError, assistant_content_for_replay, create_message, get_client, text_of
+from app.services.llm.privacy import redact_for_llm
 
 logger = logging.getLogger(__name__)
 
@@ -284,7 +285,7 @@ class ClaudeCoachProvider:
                     reply = self._run(db, patient, message, totals)
                 if reply.risk_level == RiskLevel.emergency:
                     return reply.model_copy(update={"message": gr.EMERGENCY_REPLY, "sources": []})
-                reply = self._repair_if_blocked(reply, totals)
+                reply = self._repair_if_blocked(reply, totals, patient)
                 if reply.sources or not gr.check_output(reply.message).allowed:
                     return reply
                 obs.outcome = "ungrounded"
@@ -309,7 +310,7 @@ class ClaudeCoachProvider:
         base = self.fallback.reply(db, patient, message)
         return base.model_copy(update={"message": base.message + FALLBACK_NOTE, "guardrail_action": "llm_fallback"})
 
-    def _repair_if_blocked(self, reply: CoachReply, totals: UsageTotals) -> CoachReply:
+    def _repair_if_blocked(self, reply: CoachReply, totals: UsageTotals, patient: Patient) -> CoachReply:
         """Taslak çıktı filtresine takılırsa modelden BİR KEZ yeniden yazmasını ister.
 
         Filtre gevşetilmez: düzeltilmiş metin de handle_message'da aynı deterministik filtreden geçer;
@@ -322,7 +323,8 @@ class ClaudeCoachProvider:
             f"\"{check.matched}\" ifadesi ilaç dozu ya da kullanımı hakkında yönlendirme gibi okunabiliyor. "
             "Aynı anlamı koruyarak yeniden yaz: ilaçla ilgili her fiili açıkça olumsuz kullan "
             "(ör. \"bırakma, dozunu değiştirme ve atlama\"), doz, miktar ya da birim yazma, kararın hekime ait "
-            "olduğunu söyle. Yalnızca istenen JSON şemasında yanıt ver.\n\nTaslak:\n" + reply.message
+            "olduğunu söyle. Yalnızca istenen JSON şemasında yanıt ver.\n\nTaslak:\n"
+            + redact_for_llm(reply.message, patient)
         )
         try:
             resp = create_message(
@@ -353,9 +355,15 @@ class ClaudeCoachProvider:
         # tekrar gönderilmez (model kullanıcı turunu iki kez görmesin, token israfı olmasın)
         if messages and messages[-1]["role"] == "user" and messages[-1]["content"] == message[:1000]:
             messages.pop()
+        # Geçmiş dahil tüm serbest metin LLM'e gitmeden önce bilinen kimlik kalıplarından arındırılır.
+        messages = [
+            {**item, "content": redact_for_llm(item["content"], patient)}
+            for item in messages
+        ]
+        safe_message = redact_for_llm(message, patient)
         messages.append({"role": "user", "content": [
             {"type": "text", "text": _context_block(patient, now, s.timezone)},
-            {"type": "text", "text": message},
+            {"type": "text", "text": safe_message},
         ]})
         system = [{"type": "text", "text": COACH_SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}]
         max_iter = max(1, s.llm_max_tool_iterations)
