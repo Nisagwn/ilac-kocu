@@ -417,3 +417,13 @@ def test_measurement_in_future_rejected(client, patient):
     near = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()  # cihaz saati kayması payı
     assert client.post(url, headers=h, json={"type": "glucose_fasting", "value": 110,
                                              "measured_at": near}).status_code == 201
+
+
+def test_birth_year_upper_bound_is_current_year(client, patient):
+    from datetime import date
+
+    user, h = patient
+    url = f"/patients/{user['patient_id']}"
+    assert client.patch(url, headers=h, json={"birth_year": date.today().year}).status_code == 200
+    assert client.patch(url, headers=h, json={"birth_year": date.today().year + 1}).status_code == 422
+    assert client.patch(url, headers=h, json={"birth_year": 1899}).status_code == 422
