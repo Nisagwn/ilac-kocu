@@ -1,5 +1,5 @@
 // Yalnızca sunucu tarafı (route handler / middleware) yardımcıları.
-import type { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 export const API_URL = process.env.API_URL ?? "http://localhost:8000";
 export const TOKEN_COOKIE = "ik_token";
@@ -54,6 +54,32 @@ export function clientIpFrom(req: Request): string | null {
   const xff = req.headers.get("x-forwarded-for");
   const last = xff?.split(",").pop()?.trim();
   return last || req.headers.get("x-real-ip")?.trim() || null;
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * CSRF koruması: durum değiştiren (GET dışı) istek başka bir siteden gelmişse reddedilir.
+ * SameSite=Lax çerez göndermeyi kısıtlar ama /api/auth/login çerez gerektirmez: başka bir site kurbanı
+ * saldırganın hesabıyla oturum açtırabilir (login CSRF; hasta verisini saldırgan hesabına girer).
+ * Tarayıcılar POST/PUT/PATCH/DELETE'te Origin ve Sec-Fetch-Site gönderir; bu başlıkları göndermeyen
+ * istemciler (curl, sunucudan sunucuya) CSRF yapamadığından geçer.
+ */
+export function crossSiteResponse(req: Request): NextResponse | null {
+  if (SAFE_METHODS.has(req.method)) return null;
+  const site = req.headers.get("sec-fetch-site");
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  let foreign = site === "cross-site";
+  if (!foreign && origin && host) {
+    try {
+      foreign = new URL(origin).host !== host;
+    } catch {
+      foreign = true; // "null" ya da bozuk Origin
+    }
+  }
+  if (!foreign) return null;
+  return NextResponse.json({ detail: "İstek başka bir siteden geldiği için reddedildi" }, { status: 403 });
 }
 
 // Aynı yenileme token'ı ile eşzamanlı gelen istekler backend'e tek yenileme isteği gönderir. Aksi halde

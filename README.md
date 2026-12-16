@@ -444,6 +444,7 @@ Sağlık verisi KVKK kapsamında özel nitelikli kişisel veridir; yaklaşım "p
 | Veri minimizasyonu | TC no, adres, telefon toplanmaz; doğum tarihi yerine doğum yılı |
 | LLM | Bilinen kimlik kalıpları maskelenir; bu tam anonimleştirme garantisi değildir. Tool'lara hasta kimliğini sunucu bağlar |
 | Oturum | JWT yalnızca Next.js sunucusunda **httpOnly**, `SameSite=Lax` (üretimde `Secure`) çerezde; tarayıcı JS'i token'ı hiç görmez, tüm çağrılar aynı kökenli `/api/proxy` üzerinden |
+| CSRF | `/api/proxy` ve `/api/auth/*` durum değiştiren isteklerde `Origin` / `Sec-Fetch-Site` başka siteyi gösteriyorsa 403 (`frontend/src/lib/server.ts` `crossSiteResponse`); giriş çerez gerektirmediği için login CSRF'e karşı da korur |
 | Cihaz | Service worker `/api/*` yanıtlarını ve kişiye özel sayfaları **önbelleğe almaz** |
 | Erişim kaydı | Hekim/yakının her hasta verisi okuması `access_logs`'a yazılır (sağlık değeri olmadan); hasta kendi erişim geçmişini görür |
 | Kötüye kullanım | Giriş, kayıt ve koç uç noktalarında istek sınırı (Redis); 15 dk erişim + döndürmeli yenileme token'ı, çıkışta iptal |

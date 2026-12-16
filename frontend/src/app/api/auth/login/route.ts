@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { API_URL, clientIpFrom, setAuthCookies, type TokenPair } from "@/lib/server";
+import { API_URL, clientIpFrom, crossSiteResponse, setAuthCookies, type TokenPair } from "@/lib/server";
 
 export async function POST(req: Request) {
+  const blocked = crossSiteResponse(req); // login CSRF: başka site kurbanı saldırgan hesabına sokamasın
+  if (blocked) return blocked;
   const { email, password } = await req.json();
   const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
   // Backend IP başına giriş sınırı uygular; gerçek istemci IP'si iletilir (güven varsayımı: lib/server.ts)

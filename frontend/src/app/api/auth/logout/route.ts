@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { API_URL, clearAuthCookies, REFRESH_COOKIE, refreshTokens, TOKEN_COOKIE } from "@/lib/server";
+import { API_URL, clearAuthCookies, crossSiteResponse, REFRESH_COOKIE, refreshTokens, TOKEN_COOKIE } from "@/lib/server";
 
 async function backendLogout(access: string, refresh: string | undefined) {
   return fetch(`${API_URL}/v1/auth/logout`, {
@@ -12,7 +12,9 @@ async function backendLogout(access: string, refresh: string | undefined) {
 }
 
 // Çıkış: backend erişim token'ını iptal listesine ekler ve refresh token'ı iptal eder; ardından çerezler silinir.
-export async function POST() {
+export async function POST(req: Request) {
+  const blocked = crossSiteResponse(req);
+  if (blocked) return blocked;
   const jar = await cookies();
   const access = jar.get(TOKEN_COOKIE)?.value;
   const refresh = jar.get(REFRESH_COOKIE)?.value;
