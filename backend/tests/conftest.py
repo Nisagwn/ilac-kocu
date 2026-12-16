@@ -75,11 +75,10 @@ def patient(client):
     return register(client, "ayse@example.com")
 
 
-@pytest.fixture()
-def clinician(client, db):
-    # Clinicians are provisioned through a trusted path, never public registration.
-    email = "dr.mehmet@example.com"
-    user = User(email=email, password_hash=hash_password("sifre1234"), full_name="Dr. Mehmet", role=Role.clinician)
+def make_clinician(client, db, email, full_name):
+    """Doğrulanmış hekim hesabı açar ve giriş yapar. Hekimler herkese açık kayıtla değil, güvenilir yoldan
+    (app/scripts/provision_clinician.py) oluşturulur; testler de aynı modeli kullanır."""
+    user = User(email=email, password_hash=hash_password("sifre1234"), full_name=full_name, role=Role.clinician)
     db.add(user)
     db.flush()
     doctor = Clinician(user_id=user.id, title="Uzm. Dr.", is_verified=True)
@@ -90,6 +89,11 @@ def clinician(client, db):
     user_out = {"id": user.id, "email": email, "full_name": user.full_name, "role": "clinician",
                 "clinician_id": doctor.id, "patient_id": None}
     return user_out, {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture()
+def clinician(client, db):
+    return make_clinician(client, db, "dr.mehmet@example.com", "Dr. Mehmet")
 
 
 def pytest_collection_modifyitems(config, items):
