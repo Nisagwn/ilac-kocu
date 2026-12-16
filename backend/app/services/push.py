@@ -95,5 +95,6 @@ def send_to_user(db: Session, user_id: int, payload: dict, sender: PushSender) -
             log.info("Geçersiz push aboneliği silindi (id=%s)", sub.id)
             db.delete(sub)
         except PushFailed as e:
-            log.warning("Push gönderilemedi (id=%s): %s", sub.id, e)
+            # Hata metni push servisi yanıtını/endpoint URL'sini içerebilir: yalnızca kimlik ve tür loglanır
+            log.warning("Push gönderilemedi (id=%s, %s)", sub.id, type(e.__cause__ or e).__name__)
     return sent
