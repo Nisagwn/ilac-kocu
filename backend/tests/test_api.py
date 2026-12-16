@@ -375,3 +375,13 @@ def test_sync_coach_chat_rate_limited_but_emergency_passes(client, patient):
     # Sınır aşılmışken bile acil belirtiye güvenlik yanıtı döner
     r = client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"})
     assert r.status_code == 200 and "112" in r.json()["message"]
+
+
+def test_openfda_endpoints_share_per_user_limit(client, patient, monkeypatch):
+    _, h = patient
+    drugs._cache.clear()
+    monkeypatch.setattr(openfda, "fetch_label", lambda name: {"resolved_generic": "metformin", "query": name})
+    for _ in range(drugs.OPENFDA_LIMIT_PER_MINUTE):
+        assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 200
+    assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 429
+    assert client.post("/education/ingest-drug?name=Glifor", headers=h).status_code == 429
