@@ -224,7 +224,19 @@ def test_ingest_endpoint_errors(client, patient, monkeypatch):
     monkeypatch.setattr(openfda, "fetch_label", not_found)
     assert client.post("/education/ingest-drug?name=yokilac", headers=h).status_code == 404
     monkeypatch.setattr(openfda, "fetch_label", down)
-    assert client.post("/education/ingest-drug?name=baskailac", headers=h).status_code == 503
+    drugs._cache.clear()
+    assert client.post("/education/ingest-drug?name=Glifor", headers=h).status_code == 503
+
+
+def test_unknown_drug_name_is_not_ingested_into_shared_corpus(client, patient, db, monkeypatch):
+    """Katalog dışı adla gelen openFDA etiketi kullanıcıya döner ama ortak RAG korpusuna yazılmaz."""
+    _, h = patient
+    drugs._cache.clear()
+    data = {**LABEL_DATA, "resolved_generic": "uyduruk", "query": "Uyduruk"}
+    monkeypatch.setattr(openfda, "fetch_label", lambda name: data)
+    assert client.get("/drugs/label?name=Uyduruk", headers=h).status_code == 200
+    assert client.post("/education/ingest-drug?name=Uyduruk", headers=h).status_code == 404
+    assert db.scalar(select(EducationContent).where(EducationContent.kind == "openfda")) is None
 
 
 def test_drug_label_endpoint_auto_ingests(client, patient, db, monkeypatch):

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.deps import DB, CurrentUser, require_roles
 from app.models import EducationContent, Role, User
 from app.routers.drugs import check_openfda_limit
-from app.services import openfda
+from app.services import drug_catalog, openfda
 from app.services.rag import search_education
 from app.services.rag.ingest import ingest_drug_label
 
@@ -119,6 +119,9 @@ def ingest_drug(user: PatientOrClinician, db: DB, name: Annotated[str, Query(min
     Yalnızca hasta ve hekim; bakım veren salt okunur olduğu için 403. Eklenen içerik hekim onayı bekler.
     `/drugs/label` ile ortak kullanıcı başı sınır (dakikada 30)."""
     check_openfda_limit(user.id)
+    if not drug_catalog.is_known_generic(drug_catalog.resolve_name(name)):
+        # Ortak korpusa yalnızca katalogdaki (TİTCK tabanlı) etken maddelerin etiketi eklenir
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"'{name}' ilaç kataloğunda bulunamadı")
     try:
         row = ingest_drug_label(db, name)
     except openfda.DrugLabelNotFound as e:
