@@ -81,7 +81,7 @@ Ayrıntı: [`frontend/README.md`](frontend/README.md)
 ```bash
 cp .env.example .env                          # JWT_SECRET'ı değiştirin; VAPID ve OPENROUTER_API_KEY isteğe bağlı
 docker compose up --build                     # PostgreSQL + pgvector, Redis, nginx, API ×3 (kopya başına 1 CPU), web — migration otomatik
-docker compose exec api python -m app.seed    # sentetik demo verisi
+docker compose exec api python -m app.seed    # sentetik demo verisi (.env'de DEMO_MODE=true iken)
 ```
 
 | Adres | |
@@ -92,7 +92,7 @@ docker compose exec api python -m app.seed    # sentetik demo verisi
 Altyapı (yük dengeleme, Prometheus/Grafana/Jaeger, TLS): [`infra/README.md`](infra/README.md) · yük testi: [`docs/yuk-testi.md`](docs/yuk-testi.md)
 (aynı makinede, kopya başına 1 CPU ile 100 sanal kullanıcı: 1 kopya p95 2.6 sn → 3 kopya p95 56 ms, sunucu hatası yok — 3 kopyadaki %0.44 başarısız istek, kullanıcı başına istek sınırının döndürdüğü 429'dur; bir kopya durdurulunca hata yok, ancak 100 sanal kullanıcıda iki kopyayla p95 eşiği aşıldı. Senaryoda koç/LLM uçları yoktur.)
 
-Demo hesaplar (şifre `demo12345`): `hasta@demo.local`, `hekim@demo.local`, `yakin@demo.local`
+Demo hesaplar (şifre `demo12345`): `hasta@demo.local`, `hekim@demo.local`, `yakin@demo.local`. Parolası bilinen bu hesaplar yalnızca `.env`'de `DEMO_MODE=true` iken oluşturulur ve oturum açabilir; varsayılan `false`'tur (kapalıyken giriş ekranında demo düğmeleri de görünmez).
 
 LLM sağlayıcısı **OpenRouter** (önerilen model `anthropic/claude-sonnet-5.5`, bkz. [kurulum A5](docs/M5/kurulum.md)) ya da doğrudan Anthropic API olabilir; `OPENROUTER_API_KEY` ve `ANTHROPIC_API_KEY` boşsa koç kural tabanlı yedek modda çalışır (guardrail'ler aynen geçerlidir).
 Windows / macOS / Linux adım adım kurulum, Docker'sız geliştirme ve sorun giderme: **[`docs/M5/kurulum.md`](docs/M5/kurulum.md)**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +20,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+
+  // Bilinen parolalı demo hesapları yalnızca DEMO_MODE=true yerel demoda gösterilir
+  useEffect(() => {
+    let active = true;
+    fetch("/api/config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((config: { demo_mode?: boolean } | null) => {
+        if (active) setDemoMode(config?.demo_mode === true);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -59,16 +72,18 @@ export default function LoginPage() {
               {loading ? "Giriş yapılıyor…" : "Giriş yap"}
             </Button>
           </form>
-          <div className="mt-6 space-y-2 border-t pt-4">
-            <p className="text-xs text-muted-foreground">Demo hesaplar (şifre: demo12345)</p>
-            <div className="flex gap-2">
-              {DEMO.map(([label, mail]) => (
-                <Button key={mail} variant="outline" size="sm" onClick={() => { setEmail(mail); setPassword("demo12345"); }}>
-                  {label}
-                </Button>
-              ))}
+          {demoMode && (
+            <div className="mt-6 space-y-2 border-t pt-4">
+              <p className="text-xs text-muted-foreground">Sentetik demo hesapları (şifre: demo12345)</p>
+              <div className="flex gap-2">
+                {DEMO.map(([label, mail]) => (
+                  <Button key={mail} variant="outline" size="sm" onClick={() => { setEmail(mail); setPassword("demo12345"); }}>
+                    {label}
+                  </Button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
     </main>

@@ -95,7 +95,7 @@ Spec'teki örnek senaryo, demo hesaplarla (`hasta@demo.local`, `hekim@demo.local
 
 ```bash
 docker compose up --build                     # PostgreSQL + pgvector, Redis, API (:8000), web (:3000)
-docker compose exec api python -m app.seed    # sentetik demo verisi
+docker compose exec api python -m app.seed    # sentetik demo verisi (.env'de DEMO_MODE=true iken)
 ```
 
 Web: <http://localhost:3000> · Swagger: <http://localhost:8000/docs>

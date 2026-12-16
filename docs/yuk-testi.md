@@ -19,13 +19,13 @@ Koç/LLM uçları senaryoda **yoktur**: gecikmeleri sağlayıcıya bağlıdır, 
 **Eşikler:** `http_req_duration{kind:api}` p95 < 300 ms (LLM ve giriş hariç tüm API istekleri),
 `http_req_failed` < %1, `checks` > %99, giriş (bcrypt) p95 < 2 sn (ayrı izlenir; bcrypt kasıtlı olarak yavaştır).
 
-Yalnızca sentetik hesaplar kullanılır (şifre `demo12345`).
+Yalnızca sentetik hesaplar kullanılır (şifre `demo12345`). `@demo.local` hesapları yalnızca `DEMO_MODE=true` iken oturum açabildiği için yük testi bu ayarla çalıştırılır.
 
 ## Hazırlık
 
 ```sh
 # 1) Yığın — tüm sanal kullanıcılar tek IP'den (k6 konteyneri) gelir: giriş sınırlarını yükseltin
-LOGIN_IP_LIMIT=1000 LOGIN_EMAIL_LIMIT=1000 docker compose up -d --build
+DEMO_MODE=true LOGIN_IP_LIMIT=1000 LOGIN_EMAIL_LIMIT=1000 docker compose up -d --build
 # 2) Sentetik yük testi hesapları (app/seed.py'ye ve demo verisine dokunmaz; idempotent)
 docker compose exec api python -m scripts.seed_load_test --patients 50 --clinicians 5
 #    yuk-hasta-001..050@demo.local, yuk-hekim-01..05@demo.local; silmek için: --purge
