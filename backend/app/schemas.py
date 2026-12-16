@@ -28,9 +28,6 @@ class RegisterIn(BaseModel):
     has_diabetes: bool = False
     has_hypertension: bool = False
     consent: bool = False
-    # hekim alanları
-    title: str | None = None
-    institution: str | None = None
 
     _birth_year = field_validator("birth_year")(_not_future_year)
 
