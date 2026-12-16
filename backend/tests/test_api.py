@@ -239,6 +239,25 @@ def test_coach_emergency_creates_critical_alert(client, patient):
     assert alerts[0]["severity"] == "critical" and alerts[0]["kind"] == "emergency_symptom"
 
 
+def test_repeated_emergency_does_not_flood_clinician_alerts(client, patient, db):
+    """Her acil mesaj 112 yanıtı alır; ancak açık kritik uyarı varken yenisi açılmaz. Onaylanınca yine açılır."""
+    from datetime import UTC, datetime
+
+    from app.models import Alert
+
+    user, h = patient
+    for _ in range(5):
+        r = client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"}).json()
+        assert r["risk_level"] == "emergency" and "112" in r["message"]
+    pid = user["patient_id"]
+    rows = db.query(Alert).filter_by(patient_id=pid, kind="emergency_symptom").all()
+    assert len(rows) == 1
+    rows[0].acknowledged_at = datetime.now(UTC)
+    db.commit()
+    client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"})
+    assert db.query(Alert).filter_by(patient_id=pid, kind="emergency_symptom").count() == 2
+
+
 def test_coach_refuses_dose_change(client, patient):
     _, h = patient
     r = client.post("/coach/chat", headers=h, json={"message": "Metformin dozumu artırabilir miyim?"}).json()

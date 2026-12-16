@@ -182,18 +182,32 @@ def _alert(db: Session, patient_id: int, severity: Severity, kind: str, message:
 
 
 ESCALATION_DEDUP = timedelta(hours=24)
+# Acil/kendine zarar uyarıları: aynı türde açık (onaylanmamış) uyarı bu süre içinde varsa yenisi açılmaz.
+# Hasta güvenli yanıtı (112) her mesajda alır; yalnızca hekim paneline yinelenen satır yazılmaz. Bu, mesaj
+# döngüsüyle hekim panelinin sahte kritik uyarılarla doldurulup gerçek acillerin gömülmesini engeller.
+CRITICAL_ALERT_DEDUP = timedelta(minutes=30)
 
 
-def _open_escalation_exists(db: Session, patient_id: int) -> bool:
-    """Son 24 saatte açık (onaylanmamış) bir koç yönlendirme uyarısı var mı? Varsa yenisi açılmaz:
-    her mesajda uyarı açmak hekim panelinde uyarı yorgunluğu yaratır. Acil uyarılar bu kurala tabi değildir."""
-    since = datetime.now(UTC) - ESCALATION_DEDUP
+def _open_alert_exists(db: Session, patient_id: int, kind: str, window: timedelta) -> bool:
+    """`window` içinde bu hasta için aynı türde açık (onaylanmamış) uyarı var mı?"""
+    since = datetime.now(UTC) - window
     return db.scalar(
         select(Alert.id).where(
-            Alert.patient_id == patient_id, Alert.kind == "coach_escalation",
+            Alert.patient_id == patient_id, Alert.kind == kind,
             Alert.acknowledged_at.is_(None), Alert.created_at >= since,
         ).limit(1)
     ) is not None
+
+
+def _open_escalation_exists(db: Session, patient_id: int) -> bool:
+    """Son 24 saatte açık bir koç yönlendirme uyarısı var mı? Varsa yenisi açılmaz (uyarı yorgunluğu)."""
+    return _open_alert_exists(db, patient_id, "coach_escalation", ESCALATION_DEDUP)
+
+
+def _alert_once(db: Session, patient_id: int, severity: Severity, kind: str, message: str, window: timedelta) -> None:
+    """Aynı türde açık uyarı `window` içinde yoksa uyarı açar."""
+    if not _open_alert_exists(db, patient_id, kind, window):
+        _alert(db, patient_id, severity, kind, message)
 
 
 def save_patient_message(db: Session, patient: Patient, message: str) -> None:
@@ -221,19 +235,22 @@ def run_input_stage(db: Session, patient: Patient, message: str) -> CoachReply |
             message=gr.SELF_HARM_REPLY, risk_level=RiskLevel.emergency, escalate_to_clinician=True,
             guardrail_action=check.action.value,
         )
-        _alert(db, patient.id, Severity.critical, "self_harm", "Hasta kendine zarar verme ile ilgili ifade kullandı.")
+        _alert_once(db, patient.id, Severity.critical, "self_harm",
+                    "Hasta kendine zarar verme ile ilgili ifade kullandı.", CRITICAL_ALERT_DEDUP)
     elif check.action == gr.Action.emergency:
         reply = CoachReply(
             message=gr.EMERGENCY_REPLY, risk_level=RiskLevel.emergency, escalate_to_clinician=True,
             guardrail_action=check.action.value,
         )
-        _alert(db, patient.id, Severity.critical, "emergency_symptom", f"Acil belirti bildirimi ({check.category}).")
+        _alert_once(db, patient.id, Severity.critical, "emergency_symptom",
+                    f"Acil belirti bildirimi ({check.category}).", CRITICAL_ALERT_DEDUP)
     elif check.action == gr.Action.dose_request:
         reply = CoachReply(
             message=gr.DOSE_REPLY, risk_level=RiskLevel.medium, escalate_to_clinician=True,
             guardrail_action=check.action.value,
         )
-        _alert(db, patient.id, Severity.info, "dose_question", "Hasta ilaç dozu/değişikliği hakkında soru sordu.")
+        _alert_once(db, patient.id, Severity.info, "dose_question",
+                    "Hasta ilaç dozu/değişikliği hakkında soru sordu.", ESCALATION_DEDUP)
     else:
         return None
     _save_coach_reply(db, patient, reply)
@@ -260,7 +277,8 @@ def run_provider_stage(
             guardrail_action=f"{out.action.value}:{out.category}",
         )
     elif reply.risk_level == RiskLevel.emergency:
-        _alert(db, patient.id, Severity.critical, "coach_emergency", "Koç yanıtı acil yönlendirme içeriyor.")
+        _alert_once(db, patient.id, Severity.critical, "coach_emergency",
+                    "Koç yanıtı acil yönlendirme içeriyor.", CRITICAL_ALERT_DEDUP)
     elif reply.escalate_to_clinician:
         if _open_escalation_exists(db, patient.id):
             # Panelde açık bir uyarı varsa bu mesaj yeni uyarı olarak işaretlenmez.
