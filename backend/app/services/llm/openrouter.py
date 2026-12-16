@@ -28,6 +28,8 @@ _STOP_REASONS = {
     "content_filter": "refusal",
     "stop": "end_turn",
 }
+# Bearer API anahtarı yalnızca resmi HTTPS adrese gider; ortam değişkeniyle değiştirilemez.
+_OPENROUTER_API_BASE = "https://openrouter.ai/api/v1"
 
 
 # Ücretsiz modeller paylaşılan sağlayıcıda aralıklı olarak kısılır ("rate-limited upstream", 429).
@@ -189,7 +191,7 @@ class OpenRouterClient:
         self._sleep = sleep
         self.messages = _Messages(self)
         self._http = http or httpx.Client(
-            base_url=settings.openrouter_base_url,
+            base_url=_OPENROUTER_API_BASE,
             timeout=settings.llm_timeout_seconds,
             transport=httpx.HTTPTransport(retries=settings.llm_max_retries),
             headers={

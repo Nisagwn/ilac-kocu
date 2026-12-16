@@ -40,7 +40,7 @@ def mock_client(responses: list, sent: list, settings: Settings | None = None, s
         return httpx.Response(200, json=item)
 
     s = settings or or_settings()
-    http = httpx.Client(base_url=s.openrouter_base_url, transport=httpx.MockTransport(handler))
+    http = httpx.Client(base_url="https://openrouter.ai/api/v1", transport=httpx.MockTransport(handler))
     return OpenRouterClient(s, http=http, sleep=(sleeps.append if sleeps is not None else lambda _: None))
 
 
@@ -183,3 +183,10 @@ def test_free_models_are_priced_zero():
     from app.services.llm.pricing import cost_usd
 
     assert cost_usd("qwen/qwen3.8-27b:free", 100_000, 10_000) == 0.0
+
+
+def test_api_key_target_is_fixed_to_official_https_host():
+    """OPENROUTER_BASE_URL gibi bir ortam değeri anahtarı başka hosta yönlendiremez."""
+    client = OpenRouterClient(or_settings(openrouter_base_url="https://attacker.example/api"))
+    assert str(client._http.base_url) == "https://openrouter.ai/api/v1/"
+    client._http.close()

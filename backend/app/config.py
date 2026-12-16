@@ -113,7 +113,7 @@ class Settings(BaseSettings):
     llm_provider: str = "auto"
     anthropic_api_key: str | None = None
     openrouter_api_key: str | None = None
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # OpenRouter adresi kodda sabittir (app/services/llm/openrouter.py): API anahtarı .env'deki keyfi bir hosta gitmesin
     # Açık dağıtım onayı: yalnızca API anahtarı eklemek sağlık metninin API dışına çıkmasına yetmez.
     # Onay ve gizlilik değerlendirmesinden sonra bilerek true yapılır; false iken koç kural tabanlı çalışır.
     llm_processing_enabled: bool = False
