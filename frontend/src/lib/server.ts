@@ -64,10 +64,19 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * saldırganın hesabıyla oturum açtırabilir (login CSRF; hasta verisini saldırgan hesabına girer).
  * Tarayıcılar POST/PUT/PATCH/DELETE'te Origin ve Sec-Fetch-Site gönderir; bu başlıkları göndermeyen
  * istemciler (curl, sunucudan sunucuya) CSRF yapamadığından geçer.
+ *
+ * `blockCrossSiteReads`: API proxy'si için GET de denetlenir. Bazı GET uçlarının yan etkisi vardır (openFDA
+ * etiketi ortak tabloya yazılır, canlı özet günlük LLM bütçesini tüketir) ve SameSite=Lax erişim çerezi
+ * başka siteden üst düzey gezinmede gönderilir. Uygulama bu yola yalnızca aynı kökenden fetch ile gider.
  */
-export function crossSiteResponse(req: Request): NextResponse | null {
-  if (SAFE_METHODS.has(req.method)) return null;
+export function crossSiteResponse(req: Request, blockCrossSiteReads = false): NextResponse | null {
   const site = req.headers.get("sec-fetch-site");
+  if (SAFE_METHODS.has(req.method)) {
+    if (blockCrossSiteReads && site === "cross-site") {
+      return NextResponse.json({ detail: "İstek başka bir siteden geldiği için reddedildi" }, { status: 403 });
+    }
+    return null;
+  }
   const origin = req.headers.get("origin");
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   let foreign = site === "cross-site";

@@ -31,7 +31,8 @@ const FORWARD_RESPONSE_HEADERS = [
 // Backend 401 dönerse ve refresh çerezi varsa oturum bir kez yenilenir, yeni çerezler yanıta yazılır
 // ve özgün istek bir kez tekrarlanır (Idempotency-Key aynı kalır).
 async function forward(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  const blocked = crossSiteResponse(req); // CSRF: başka siteden gelen yazma isteği backend'e iletilmez
+  // CSRF: başka siteden gelen yazma isteği ve (yan etkili uçlar için) okuma isteği backend'e iletilmez
+  const blocked = crossSiteResponse(req, true);
   if (blocked) return blocked;
   const { path } = await params;
   const jar = await cookies();
