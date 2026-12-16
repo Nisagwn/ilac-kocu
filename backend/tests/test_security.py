@@ -297,7 +297,7 @@ def test_patient_lists_own_access_log(client, db, patient, clinician):
     assert r.status_code == 200, r.text
     items = r.json()
     assert [i["path"] for i in items] == [f"/patients/{pid}/doses", f"/patients/{pid}/measurements"]
-    assert items[0]["actor_name"] == "Dr.Mehmet" and items[0]["actor_role"] == "clinician"
+    assert items[0]["actor_name"] == "Dr. Mehmet" and items[0]["actor_role"] == "clinician"
     assert set(items[0]) == {"id", "actor_name", "actor_role", "action", "path", "created_at"}  # sağlık verisi yok
     # Listeyi okumak yeni kayıt üretmez
     assert len(_logs(db)) == 2
