@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -204,6 +204,17 @@ class MeasurementIn(BaseModel):
     value2: float | None = Field(default=None, gt=0, lt=300)
     note: str | None = Field(default=None, max_length=255)
     measured_at: datetime | None = None
+
+    @field_validator("measured_at")
+    @classmethod
+    def not_in_future(cls, value: datetime | None) -> datetime | None:
+        """Gelecek zamanlı ölçüm grafik, eğilim ve uyarıları bozar; cihaz saati kayması için 5 dk pay."""
+        if value is None:
+            return None
+        aware = value if value.tzinfo else value.replace(tzinfo=UTC)  # saat dilimsiz zaman UTC sayılır
+        if aware > datetime.now(UTC) + timedelta(minutes=5):
+            raise ValueError("Ölçüm zamanı gelecekte olamaz")
+        return aware
 
     @model_validator(mode="after")
     def bp_needs_diastolic(self):
