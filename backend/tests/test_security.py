@@ -326,3 +326,30 @@ def test_login_unknown_email_still_checks_password(client, patient, monkeypatch)
     assert _login(client, "kimse@example.com").status_code == 401
     assert _login(client, "ayse@example.com").status_code == 200
     assert len(calls) == 2 and calls[0].startswith("$2") and calls[0] != calls[1]
+
+
+def test_unverified_clinician_gets_no_tokens(client, db):
+    from app.models import Clinician, Role, User
+    from app.security import hash_password
+
+    u = User(email="dr.bekleyen@example.com", password_hash=hash_password(PW), full_name="Dr. Bekleyen",
+             role=Role.clinician)
+    db.add(u)
+    db.flush()
+    db.add(Clinician(user_id=u.id, is_verified=False))
+    db.commit()
+    r = _login(client, "dr.bekleyen@example.com")
+    assert r.status_code == 403 and "access_token" not in r.json()
+    assert db.query(RefreshToken).filter_by(user_id=u.id).count() == 0
+
+
+def test_refresh_stops_when_clinician_verification_revoked(client, db, clinician):
+    user, _ = clinician
+    pair = _login(client, "dr.mehmet@example.com").json()
+    from app.models import Clinician
+
+    db.get(Clinician, user["clinician_id"]).is_verified = False
+    db.commit()
+    r = client.post("/auth/refresh", json={"refresh_token": pair["refresh_token"]})
+    assert r.status_code == 403
+    assert db.query(RefreshToken).filter_by(user_id=user["id"], revoked_at=None).count() == 0

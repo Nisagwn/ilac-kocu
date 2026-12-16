@@ -135,6 +135,15 @@ def _dummy_password_hash() -> str:
     return hash_password(new_refresh_token())
 
 
+def _account_blocked(user: User) -> bool:
+    """Doğrulanmamış hekim oturum açamaz (app/deps.py'deki istek denetimiyle aynı kural)."""
+    return user.role == Role.clinician and (user.clinician is None or not user.clinician.is_verified)
+
+
+def _unverified() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")
+
+
 def _invalid_refresh() -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, "Oturum yenilenemedi, lütfen tekrar giriş yapın")
 
@@ -180,6 +189,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request
     password_ok = verify_password(form.password, user.password_hash if user else _dummy_password_hash())
     if user is None or not password_ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta veya şifre hatalı")
+    if _account_blocked(user):
+        raise _unverified()
     out, _ = _issue_pair(db, user)
     db.commit()
     return out
@@ -206,6 +217,10 @@ def refresh(data: RefreshIn, db: DB):
     user = db.get(User, rt.user_id)
     if user is None:
         raise _invalid_refresh()
+    if _account_blocked(user):  # doğrulaması kaldırılan hekimin oturumu yenilenmez
+        _revoke_all(db, user.id)
+        db.commit()
+        raise _unverified()
     out, new_rt = _issue_pair(db, user)
     rt.revoked_at = datetime.now(UTC)
     rt.replaced_by = new_rt.id
