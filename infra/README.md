@@ -38,8 +38,8 @@
 - **Upstream ayarları.** `least_conn` (uzun koç/LLM istekleri tek kopyada birikmesin), `max_fails=3
   fail_timeout=10s` (pasif sağlık kontrolü), `keepalive 32`. Bağlantı hatası / 502-504'te istek bir sonraki
   kopyaya gider; POST/PATCH gibi idempotent olmayan istekler upstream'e gönderildikten sonra tekrarlanmaz.
-- **X-Upstream başlığı.** Her yanıtta yanıtı veren upstream üyesi (`$upstream_addr`). :8081'de api kopyasının
-  IP'sini, :80'de web konteynerini gösterir. Demo:
+- **X-Upstream başlığı.** Yalnızca iç ağ geçidinde (:8081, host'ta 127.0.0.1:8000): yanıtı veren api kopyasının
+  adresi (`$upstream_addr`). Dış :80/:443 yanıtlarında yoktur; iç konteyner adresleri dışarıya gösterilmez. Demo:
   ```sh
   for i in 1 2 3 4 5 6; do curl -s -o /dev/null -D - http://localhost:8000/health/ready | grep -i x-upstream; done
   # X-Upstream: 172.26.0.5:8000 / 172.26.0.8:8000 / 172.26.0.7:8000 / ...
