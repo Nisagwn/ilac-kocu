@@ -168,10 +168,11 @@ class LlmCoachOutput(BaseModel):
 class CoachToolbox:
     """Araç yürütücü. patient_id kurucuda bağlanır; araç girdisindeki her şey yok sayılır/doğrulanır."""
 
-    def __init__(self, db: Session, patient_id: int, now: datetime | None = None):
+    def __init__(self, db: Session, patient_id: int, now: datetime | None = None, patient: Patient | None = None):
         self.db = db
         self.patient_id = patient_id
         self.now = now
+        self.patient = patient  # kimlik maskelemesi için (hasta adı/e-postası)
         self.seen_sources: dict[int, Source] = {}  # search_education'ın döndürdüğü kaynaklar
         self.calls: list[str] = []
 
@@ -193,7 +194,11 @@ class CoachToolbox:
         except Exception as exc:  # araç hatası modele is_error olarak döner, döngü sürer
             logger.warning("Koç aracı hata verdi: %s (%s)", name, type(exc).__name__)
             return json.dumps({"error": "araç şu an kullanılamıyor"}, ensure_ascii=False), True
-        return json.dumps(result, ensure_ascii=False, sort_keys=True, default=str), False
+        out = json.dumps(result, ensure_ascii=False, sort_keys=True, default=str)
+        if name != "search_education":
+            # Hastanın yazdığı serbest metin (ilaç adı, doz metni) de sohbet metni gibi maskelenip gönderilir
+            out = redact_for_llm(out, self.patient)
+        return out, False
 
     def _search(self, query: str) -> dict:
         from app.services.rag import search_education
@@ -349,7 +354,7 @@ class ClaudeCoachProvider:
     def _run(self, db: Session, patient: Patient, message: str, totals: UsageTotals) -> CoachReply:
         s = self.settings
         now = datetime.now(UTC)
-        toolbox = CoachToolbox(db, patient.id, now)
+        toolbox = CoachToolbox(db, patient.id, now, patient)
         messages: list[dict] = _history(db, patient.id, s.llm_history_messages)
         # İş (job) yolunda hasta mesajı sağlayıcıdan ÖNCE kaydedilir: geçmişin son satırı bu mesajsa
         # tekrar gönderilmez (model kullanıcı turunu iki kez görmesin, token israfı olmasın)
