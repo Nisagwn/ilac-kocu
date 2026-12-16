@@ -47,10 +47,15 @@ def my_open_alerts(db: DB, user: Annotated[User, Depends(require_roles(Role.clin
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut)
 def acknowledge(alert_id: int, db: DB, user: Annotated[User, Depends(require_roles(Role.clinician))]):
+    not_found = HTTPException(status.HTTP_404_NOT_FOUND, "Uyarı bulunamadı")
     alert = db.get(Alert, alert_id)
     if alert is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Uyarı bulunamadı")
-    get_patient_for_read(db, user, alert.patient_id)
+        raise not_found
+    try:
+        get_patient_for_read(db, user, alert.patient_id)
+    except HTTPException:
+        # Atanmamış hastanın uyarısı da "yok" gibi görünür: farklı mesaj uyarı id'lerinin varlığını sızdırırdı
+        raise not_found from None
     alert.acknowledged_at = datetime.now(UTC)
     db.commit()
     db.refresh(alert)

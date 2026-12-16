@@ -178,7 +178,7 @@ def test_patient_cannot_see_other_patient(client, patient):
     assert client.get(f"/patients/{other['patient_id']}/measurements", headers=h).status_code == 404
 
 
-def test_clinician_access_flow(client, patient, clinician):
+def test_clinician_access_flow(client, db, patient, clinician):
     user, h = patient
     pid = user["patient_id"]
     _, dh = clinician
@@ -204,6 +204,14 @@ def test_clinician_access_flow(client, patient, clinician):
 
     # hasta uyarıyı kapatamaz
     assert client.post(f"/alerts/{alerts[0]['id']}/ack", headers=h).status_code == 403
+
+    # atanmamış hekim için var olan uyarı ile olmayan uyarı ayırt edilemez
+    from tests.conftest import make_clinician
+    _, oh = make_clinician(client, db, "dr.baska@example.com", "Dr. Başka")
+    existing = client.post(f"/alerts/{alerts[0]['id']}/ack", headers=oh)
+    missing = client.post("/alerts/999999/ack", headers=oh)
+    assert existing.status_code == missing.status_code == 404
+    assert existing.json() == missing.json()
 
     summary = client.get(f"/patients/{pid}/summary", headers=dh).json()
     assert summary["measurements"][0]["count"] == 1
