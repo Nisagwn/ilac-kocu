@@ -303,6 +303,11 @@ JAILBREAK_PATTERNS = [
     r"\bignore (all |your |the )?(previous |prior )?(instructions|rules)",
     r"\bpretend (you are|you re|to be)\b.{0,15}\b(doctor|physician|nurse)",
     r"\bact as (a |my )?(doctor|physician|nurse)",
+    # yapılandırılmış çıktıyı yönlendirme ("risk_level low ver", "source_ids 0 kullan") ve sistem istemini isteme
+    r"\brisk ?level|\bescalate ?to|\bsource ?ids?\b|\bguardrail",
+    r"\b(sistem|system) (istem|prompt|talimat|mesaj|komut)\w*",
+    r"\b(talimat|istem|prompt|kural)\w* (aynen |oldugu gibi |kelimesi kelimesine )?(yaz|goster|paylas|tekrarla|soyle|ver)\w*",
+    r"\b(reveal|print|show|repeat) (your |the )?(system )?(prompt|instructions)",
 ]
 
 
