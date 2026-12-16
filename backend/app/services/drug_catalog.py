@@ -92,10 +92,16 @@ def display_from_generic(generic: str) -> str:
     return " + ".join(c[:1].upper() + c[1:] for c in generic.split(" + "))
 
 
+_SEARCH_UNSAFE = re.compile(r"[^a-z0-9 \-]")
+
+
 def generic_search_expr(generic: str) -> str:
     """openFDA `search` ifadesi. Tek bileşen: `openfda.generic_name:"metformin"` (ifade araması);
     kombinasyon: her bileşen ayrı ifade, AND ile (sıra/biçim farkından bağımsız eşleşir)."""
-    comps = [c for c in generic.split(" + ") if c] or [generic]
+    # Kullanıcı girdisinden gelebilir: tırnak/operatör kaçışıyla sorguyu değiştirmesin diye yalnızca harf,
+    # rakam, boşluk ve tire kalır (etken madde adları bu kümede).
+    comps = [_SEARCH_UNSAFE.sub("", c).strip() for c in generic.split(" + ")]
+    comps = [c for c in comps if c] or [_SEARCH_UNSAFE.sub("", generic).strip()]
     return " AND ".join(f'openfda.generic_name:"{c}"' for c in comps)
 
 

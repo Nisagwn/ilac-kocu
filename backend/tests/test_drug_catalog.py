@@ -355,3 +355,13 @@ def test_sync_aborts_when_most_queries_fail(db):
         with pytest.raises(dc.CatalogSyncError, match="çoğu başarısız"):
             dc.sync_from_openfda(db, client=c, sleeper=lambda s: None, sleep=0, max_generics=5)
     assert db.scalar(select(DrugCatalog.id).where(DrugCatalog.source == "openfda")) is None
+
+
+def test_generic_search_expr_strips_query_syntax():
+    """Kullanıcı girdisi openFDA arama ifadesine tırnak/operatör enjekte edemez."""
+    from app.services.drug_catalog import generic_search_expr
+
+    expr = generic_search_expr('x"OR openfda.brand_name:"y')
+    assert expr.count('"') == 2 and " OR " not in expr and ":" not in expr.split(":", 1)[1]
+    assert generic_search_expr("metformin + sitagliptin") == (
+        'openfda.generic_name:"metformin" AND openfda.generic_name:"sitagliptin"')
