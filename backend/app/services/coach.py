@@ -135,6 +135,13 @@ class RuleBasedCoach:
     def _adherence_reply(self, db: Session, patient: Patient) -> CoachReply:
         adh = get_adherence(db, patient.id, days=7)
         if adh.score is None:
+            has_plan = db.scalar(select(Medication.id).where(Medication.patient_id == patient.id).limit(1))
+            if has_plan is not None:  # plan var ama vakti gelmiş doz yok (ör. ilaç bugün eklendi, saat henüz gelmedi)
+                return CoachReply(
+                    message="İlaç planın kayıtlı. İlk dozlarının saati geldikçe ilerlemeni birlikte takip edeceğiz; "
+                    "ilacını her gün aynı rutine (ör. kahvaltı) bağlamak hatırlamayı kolaylaştırır.",
+                    sources=[WHO_SOURCE],
+                )
             return CoachReply(
                 message="Henüz ilaç planın görünmüyor. Planını ekledikten sonra ilerlemeni birlikte takip edebiliriz.",
             )
