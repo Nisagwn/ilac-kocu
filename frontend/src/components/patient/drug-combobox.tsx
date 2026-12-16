@@ -31,6 +31,8 @@ export function DrugCombobox({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<DrugSearchResult[]>([]);
+  // Sonuçların ait olduğu sorgu: yazılan metinle eşleşmeyen (eski) sonuçlar gösterilmez ve seçilemez
+  const [resultsFor, setResultsFor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(-1);
@@ -38,6 +40,9 @@ export function DrugCombobox({
 
   const q = query.trim();
   const searchable = q.length >= MIN_CHARS;
+  // Bu metin için arama henüz bitmedi (bekleme süresi ya da istek sürüyor). Bu sırada "Listede yok" da
+  // seçilemez: yoksa katalogdaki ilaç, sonuç gelmeden doğrulanmamış olarak eklenebilir.
+  const pending = searchable && resultsFor !== q;
 
   useEffect(() => {
     if (!searchable) return;
@@ -48,10 +53,12 @@ export function DrugCombobox({
       try {
         const res = await drugCatalogApi.search(q, 8, ctrl.signal);
         setResults(res);
+        setResultsFor(q);
         setActive(res.length ? 0 : -1);
       } catch (e) {
         if ((e as Error).name !== "AbortError") {
           setResults([]);
+          setResultsFor(q); // arama yapılamadı: "Listede yok" ile yine de eklenebilsin
           setFailed(true);
         }
       } finally {
@@ -64,12 +71,14 @@ export function DrugCombobox({
     };
   }, [q, searchable]);
 
-  const shown = searchable ? results : [];
-  // Son seçenek: listede yok, yine de ekle (yalnızca yazılmış bir ad varsa)
-  const optionCount = shown.length + (q ? 1 : 0);
+  const shown = searchable && !pending ? results : [];
+  // Son seçenek: listede yok, yine de ekle (yalnızca yazılmış bir ad varsa ve arama bittiyse)
+  const unlisted = Boolean(q) && !pending;
+  const optionCount = shown.length + (unlisted ? 1 : 0);
   const expanded = open && q.length > 0;
 
   function choose(index: number) {
+    if (pending) return;
     if (index < shown.length) {
       const item = shown[index];
       onChoose({ kind: "catalog", item }, item.matched_brand ?? item.display_name);
@@ -105,7 +114,7 @@ export function DrugCombobox({
   const optionId = (i: number) => `${listId}-opt-${i}`;
   const status = !searchable
     ? "En az 2 harf yazın."
-    : loading
+    : pending || loading
       ? "Aranıyor…"
       : failed
         ? "Katalog araması şu an yapılamadı."
@@ -142,7 +151,7 @@ export function DrugCombobox({
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
         />
-        {loading && (
+        {(pending || loading) && (
           <Loader2 className="absolute top-3 right-2.5 size-4 animate-spin text-muted-foreground" aria-hidden />
         )}
       </div>
@@ -172,12 +181,17 @@ export function DrugCombobox({
             {item.pharm_class && <span className="block text-xs text-muted-foreground">{item.pharm_class}</span>}
           </li>
         ))}
-        {searchable && !loading && shown.length === 0 && (
+        {pending && (
+          <li role="presentation" className="px-2.5 py-2 text-xs text-muted-foreground">
+            Aranıyor…
+          </li>
+        )}
+        {searchable && !pending && !loading && shown.length === 0 && (
           <li role="presentation" className="px-2.5 py-2 text-xs text-muted-foreground">
             {failed ? "Katalog araması şu an yapılamadı." : "Katalogda eşleşen ilaç bulunamadı."}
           </li>
         )}
-        {q && (
+        {unlisted && (
           <li
             id={optionId(shown.length)}
             role="option"
