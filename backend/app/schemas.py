@@ -283,6 +283,15 @@ class AlertOut(ORM):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
+    @field_validator("message")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        """Yalnızca boşluktan oluşan mesaj koç hattına (ve LLM bütçesine) girmesin."""
+        value = value.strip()
+        if not value:
+            raise ValueError("Mesaj boş olamaz")
+        return value
+
 
 class CoachMessageOut(ORM):
     id: int
