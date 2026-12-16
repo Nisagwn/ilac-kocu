@@ -364,3 +364,14 @@ def test_coach_escalation_alert_not_repeated_within_24h(patient, db):
     alerts[0].acknowledged_at = datetime.now(UTC)  # hekim okudu -> yeni yönlendirme yeniden uyarı açar
     db.commit()
     assert run_provider_stage(db, pat, "c", AlwaysEscalate()).escalate_to_clinician is True
+
+
+def test_sync_coach_chat_rate_limited_but_emergency_passes(client, patient):
+    _, h = patient
+    for _ in range(10):
+        assert client.post("/coach/chat", headers=h, json={"message": "Bu hafta nasıl gidiyorum?"}).status_code == 200
+    r = client.post("/coach/chat", headers=h, json={"message": "Bu hafta nasıl gidiyorum?"})
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1
+    # Sınır aşılmışken bile acil belirtiye güvenlik yanıtı döner
+    r = client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"})
+    assert r.status_code == 200 and "112" in r.json()["message"]
