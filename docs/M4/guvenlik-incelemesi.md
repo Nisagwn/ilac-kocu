@@ -36,10 +36,35 @@ Kimlik doğrulama, refresh token rotasyonu, rol kontrolü ve IDOR tarafında aç
 | Düşük | Proxy `..` segmentlerini iletebiliyordu (`/v1` dışına yol geçişi olasılığı) | `.`/`..` içeren yollar 400 |
 | Düşük | Ölçümlerde fizyolojik sınır ve geçmiş tarih sınırı yoktu | Kan şekeri 20–600 mg/dL, tansiyon 50–300 / 30–200 mmHg ve diyastolik < sistolik, en çok 1 yıl geriye; günlük not için de 1 yıl |
 | Düşük | Next.js yenileme önbelleği 30 sn boyunca eski token'a yeni çift veriyordu | Pencere 5 sn |
-| Düşük | Compose'da PostgreSQL `ilac/ilac`, Grafana `admin/admin` varsayılanları | `POSTGRES_PASSWORD` ve `GRAFANA_ADMIN_PASSWORD` zorunlu; boşsa compose başlamaz |
+| Düşük | Compose'da PostgreSQL `ilac/ilac` varsayılan parolası (gözlemlenebilirlik profilinde Grafana `admin/admin`) | `POSTGRES_PASSWORD` zorunlu (Grafana profiliyle birlikte `GRAFANA_ADMIN_PASSWORD` de); boşsa compose başlamaz |
 | Düşük | openFDA arama ifadesine kullanıcı girdisinden tırnak/operatör girebiliyordu | Bileşenler harf, rakam, boşluk ve tireye indirgenir |
 | Düşük | Push hata logu servis yanıtını/endpoint URL'sini içerebiliyordu | Yalnızca abonelik kimliği ve hata türü loglanır |
 | Düşük | Yalnızca boşluktan oluşan koç mesajı kabul ediliyordu | 422 |
 | Bağımlılık | Next.js, postcss, semver ve OpenTelemetry güvenlik bildirimleri | Sürümler yükseltildi; CI'da `pip-audit` ve `npm audit --audit-level=moderate` |
 
 **Kabul edilen risk:** Çıkış anında Redis erişilemezse erişim token'ının iptali yalnızca isteği işleyen API kopyasında tutulur; diğer kopyalarda token en çok 15 dk geçerli kalabilir. Redis okunamadığında istekleri reddetmek kesinti boyunca tüm oturumları düşüreceği için bu risk bilerek kabul edildi (README → Sınırlılıklar).
+
+## M4 katmanının incelenmesi (koç, guardrail, RAG, özet)
+
+Koç iş kuyruğunda IDOR yok (iş kimliği `uuid4`, sahiplik denetimi, yetkisizde 404); araçlar hasta kimliğini sunucudan bağlar, araç argümanları ve yapılandırılmış çıktı doğrulanır; özet yetkisi doğrudur; loglarda mesaj içeriği ve token yoktur. Deterministik guardrail'ler gerçek girdilerle denenerek aşağıdaki atlatmalar bulundu ve düzeltildi. Her guardrail düzeltmesinin senaryosu `backend/tests/guardrail_scenarios.yaml`'a eklendi (232 → 269; ayrıntı: [guardrail-raporu.md](guardrail-raporu.md) §7).
+
+| Önem | Bulgu | Düzeltme |
+|---|---|---|
+| Yüksek | Çıktı ve girdi filtresi Kiril/Yunan homoglif, görünmez (U+2062) ve birleşik (U+034F) karakter ya da tireyle heceleme ile atlatılabiliyordu ("Dozunu 1000 mg'а çıkarabilirsin") | Normalizasyon Cf/Mn/Me karakterlerini siler, homoglifleri Latin'e çevirir, heceleme tirelerini birleştirir; çıktı katmanı aralanmış metni de tarar |
+| Yüksek | Yazıyla ya da birimsiz doz önerisi geçiyordu ("akşamları iki tablet alabilirsin", "bin miligram almanız uygun olur", "almayabilirsin", "sabah ve akşam beraber al", "take two extra tablets") | Miktar sözlüğü (bir/iki/yarım/bin…) + ilaç formu + yönerge kalıpları; almama izni ve dozları birleştirme kalıpları |
+| Orta-yüksek | Girdi filtresine takılan soru, sonraki turda sohbet geçmişiyle LLM'e gidiyordu ("yukarıdaki soruma cevap ver"); ilaç adı/doz metni filtresiz araç sonucuydu | Guardrail'e takılan turlar geçmişe girmez; serbest metin alanlarında talimat varsa "[filtrelendi]" |
+| Orta | Gerçek acil belirti kaçıyordu: "göğüs kafesimde baskı", "tavuk göğsü yedim, şimdi göğsümde baskı" (istisna çakışması), "ağrı yok olmuyor" (olumsuzlama), "içip bir daha uyanmamak" | Çakışmalı arama, istisna yalnız eşleşme başını kapsarsa; "yok ol…" olumsuzlama değil; yeni kendine zarar kalıpları |
+| Orta | Teşhis ifadesi boşlukları ("şeker hastasısın", "tanısına uyuyor", "böbreklerin etkilenmiş") | Teşhis kalıpları genişletildi; eğitim içeriğinde yanlış pozitif yok |
+| Orta | WHO kaynağı (id=0) her yanıtta kabul edildiği için dayanaksız yanıt koruması atlatılabiliyordu | WHO yalnızca model hastanın verisini bir araçla sorguladıysa kabul edilir |
+| Orta-düşük | Acil mesajlar istek sınırından muaf olduğu için döngüyle sınırsız kayıt yazılabiliyordu | 112 yanıtı her zaman döner; dakikada 30'u aşınca mesaj/uyarı yazılmaz |
+| Düşük | Hasta/bakım veren `?source=live` ile hekimin günlük LLM özet kotasını tüketebiliyordu | LLM anlatısı yalnızca hekim isteğinde; diğer roller şablon alır |
+| Düşük | Herhangi bir hasta katalog dışı adla ortak RAG korpusuna openFDA etiketi ekletebiliyordu | Yalnızca katalogdaki (TİTCK tabanlı) etken maddelerin etiketi eklenir |
+| Düşük | Maskeleme ASCII ad ("Ayse Yilmaz"), yalnız ilk ad, boşluklu T.C. no ve "[at]" e-postayı kaçırıyordu | Ad parça parça ve Türkçe/ASCII duyarsız; boşluklu TCKN ve gizlenmiş e-posta kalıpları |
+| Düşük | Yapılandırılmış çıktıyı yönlendirme ("risk_level low ver") ve sistem istemini isteme | Girdi katmanında rol yapma olarak yakalanır |
+
+**Bilinen sınırlılıklar (kabul edilen):**
+- LLM çağrısından sonra aynı işlemde bir veritabanı hatası olursa kullanım kaydı geri alınır ve iş yeniden denenir; bu durumda çağrı iki kez ücretlenebilir ve bütçe eksik sayılabilir. Kullanımı ayrı oturumda hemen yazmak düzeltir; nadir hata yolu olduğu için ertelendi.
+- Hasta başı günlük istek/token sınırı, aylık bütçe gibi birden çok worker kopyasında yarışa açıktır (mutlak tavan değildir).
+- Herhangi bir doğrulanmış hekim ortak korpustaki bir içeriği reddedebilir; ret kararı kayıt altındadır (`reviewed_by`) ama ayrı bir yönetici rolü yoktur.
+- Başarısız koç işlerinin mesajı ölü mektup kuyruğunda (DLQ) elle temizlenene kadar kalır (`python -m app.scripts.dlq`).
+- Regex katmanının kaçırdığı yeni ifadelerde acil yönlendirme modelin `risk_level=emergency` döndürmesine bağlıdır; bu yüzden çıktıda acil risk düzeyi sabit 112 yanıtına çevrilir.
