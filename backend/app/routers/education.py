@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app.deps import DB, CurrentUser, require_roles
 from app.models import EducationContent, Role, User
+from app.routers.drugs import check_openfda_limit
 from app.services import openfda
 from app.services.rag import search_education
 from app.services.rag.ingest import ingest_drug_label
@@ -115,7 +116,9 @@ def search(user: CurrentUser, db: DB, q: Annotated[str, Query(min_length=2, max_
 def ingest_drug(user: PatientOrClinician, db: DB, name: Annotated[str, Query(min_length=2, max_length=80)]):
     """openFDA etiketinden ilaç bilgisini çekip eğitim içeriğine ekler (aynı etken madde için idempotent).
     Ana kullanım: hasta ilacını eklerken ilgili etiket özetinin koçun kaynaklarına girmesi.
-    Yalnızca hasta ve hekim; bakım veren salt okunur olduğu için 403. Eklenen içerik hekim onayı bekler."""
+    Yalnızca hasta ve hekim; bakım veren salt okunur olduğu için 403. Eklenen içerik hekim onayı bekler.
+    `/drugs/label` ile ortak kullanıcı başı sınır (dakikada 30)."""
+    check_openfda_limit(user.id)
     try:
         row = ingest_drug_label(db, name)
     except openfda.DrugLabelNotFound as e:
