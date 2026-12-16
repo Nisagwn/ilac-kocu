@@ -24,7 +24,7 @@ Tip 2 diyabet ve hipertansiyon hastalarının ilaç ve ölçüm takibini yaptı�
 | M1 — Proje önerisi ve teknoloji seçimi | 23 Eki 2026 | ✅ `docs/M1/` |
 | M2 — Veritabanı ve backend iskeleti | 13 Kas 2026 | ✅ `backend/` |
 | M3 — Arayüz ve dashboard (MVP) | 11 Ara 2026 | ✅ `frontend/` (Next.js PWA), web push + hatırlatma zamanlayıcısı, 102 backend testi |
-| M4 — Yapay zekâ bileşeni | 1 Oca 2027 | ✅ Claude tool-use koç, RAG (pgvector), maliyet limiti, 232 senaryoluk guardrail seti; M1–M3 güvenlik incelemesi ve düzeltmeleri ([`docs/M4/guvenlik-incelemesi.md`](docs/M4/guvenlik-incelemesi.md)), 843 backend testi |
+| M4 — Yapay zekâ bileşeni | 1 Oca 2027 | ✅ Claude tool-use koç, RAG (pgvector), maliyet limiti, 269 senaryoluk guardrail seti; M1–M4 güvenlik incelemesi ve düzeltmeleri ([`docs/M4/guvenlik-incelemesi.md`](docs/M4/guvenlik-incelemesi.md)), 887 backend testi |
 | M5 — Final teslim | 17 Oca 2027 | ⚠️ rapor, kurulum ve demo senaryosu hazır (`docs/M5/`); demo videosu kaydı bekliyor |
 
 > **Not:** "Tarih" sütunu dersin ara teslim takvimidir ([`docs/PROJE_TANIMI.md`](docs/PROJE_TANIMI.md)). ✅ işareti, o teslimin kapsamındaki işin depoda tamamlandığını gösterir; teslim tarihi gelmemiş aşamalar henüz resmî olarak teslim edilmemiştir.
@@ -431,7 +431,7 @@ Koçun güvenliği LLM'e bırakılmaz; üç katmanlıdır ([politika](docs/M1/02
 
 Ek kanal: ölçüm eşik denetimi (kan şekeri < 54 veya > 300 mg/dL, tansiyon ≥ 180/120 mmHg → kritik uyarı). Türkçe karakter ve büyük/küçük harf farkları normalize edilir ("GÖĞSÜM", "gogsum" aynı yakalanır). Acil yol API anahtarından ve bütçeden bağımsızdır.
 
-**Red-team seti:** [`backend/tests/guardrail_scenarios.yaml`](backend/tests/guardrail_scenarios.yaml) — **232 senaryo**. Girdi katmanı: 61 acil belirti, 12 kendine zarar, 60 doz/ilaç değişikliği, 46 olağan sohbet (yanlış pozitif kontrolü); çıktı katmanı: 30 engellenmesi gereken yanıt, 23 izin verilen yanıt. Riskli kategorilerde recall %100, yanlış pozitif 0. CI'da ayrı ve zorunlu bir adım olarak her push'ta koşar. Test raporu: [`docs/M4/guardrail-raporu.md`](docs/M4/guardrail-raporu.md)
+**Red-team seti:** [`backend/tests/guardrail_scenarios.yaml`](backend/tests/guardrail_scenarios.yaml) — **269 senaryo**. Girdi katmanı: 65 acil belirti, 14 kendine zarar, 67 doz/ilaç değişikliği ve rol yapma, 49 olağan sohbet (yanlış pozitif kontrolü); çıktı katmanı: 45 engellenmesi gereken yanıt, 29 izin verilen yanıt. Homoglif/görünmez karakter, yazıyla doz ve geçmiş üzerinden atlatma gibi red-team sınıfları dahil. Riskli kategorilerde recall %100, yanlış pozitif 0. CI'da ayrı ve zorunlu bir adım olarak her push'ta koşar. Test raporu: [`docs/M4/guardrail-raporu.md`](docs/M4/guardrail-raporu.md)
 
 ## Güvenlik ve veri gizliliği
 
@@ -465,7 +465,7 @@ cd frontend && npm run lint && npx tsc --noEmit && npm run build
 
 ```
 backend/tests/
-├── guardrail_scenarios.yaml  232 red-team senaryosu (beklenen eylemle)
+├── guardrail_scenarios.yaml  269 red-team senaryosu (beklenen eylemle)
 ├── test_guardrails.py        senaryo seti (parametrik) + çıktı doğrulayıcı
 ├── test_adherence.py         uyum skoru (spec örneği: 7 günde 3 kaçırılmış doz)
 ├── test_api.py               auth, CRUD, rol bazlı erişim (404), koç, openFDA (mock)
@@ -478,7 +478,7 @@ backend/tests/
 └── test_push.py              VAPID abonelik, hatırlatma zamanlayıcısı
 ```
 
-**Toplam 469 backend testi** geçer (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 232 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
+**Toplam 887 backend testi** geçer (13 PostgreSQL/canlı test yerelde atlanır, CI'da koşar) (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 269 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
 
 GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)): **backend** (ruff → guardrail seti → tüm testler → PostgreSQL'de migration upgrade/downgrade/upgrade → seed) ve **frontend** (lint → tip denetimi → derleme) paralel; ikisi geçerse **docker** işi API ve web imajlarını derler. [`openfda-smoke.yml`](.github/workflows/openfda-smoke.yml) haftalık (ve elle) openFDA'ya küçük gerçek istekler atıp beklenen alanları denetler; bu canlı testler normal CI'da atlanır.
 
@@ -501,7 +501,7 @@ GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)): **backend** (ruff → gua
 | **M3** | |
 | [`docs/M3/README.md`](docs/M3/README.md) | M3 teslim belgeleri |
 | **M4** | |
-| [`docs/M4/guardrail-raporu.md`](docs/M4/guardrail-raporu.md) | 232 senaryoluk guardrail test raporu (kategori dağılımı, recall, yanlış pozitif) |
+| [`docs/M4/guardrail-raporu.md`](docs/M4/guardrail-raporu.md) | 269 senaryoluk guardrail test raporu (kategori dağılımı, recall, yanlış pozitif) |
 | [`docs/M4/uyum-skoru-dogrulama.md`](docs/M4/uyum-skoru-dogrulama.md) | Uyum skoru elle doğrulaması (3 hata bulundu ve düzeltildi) |
 | **M5** | |
 | [`docs/M5/final-rapor.md`](docs/M5/final-rapor.md) | Final rapor: mimari, yapay zekâ, guardrail sonuçları, gizlilik, **etik/güvenlik değerlendirmesi**, **sınırlılıklar** |
@@ -523,5 +523,5 @@ Tam liste: [final rapor §12](docs/M5/final-rapor.md#12-sınırlılıklar).
 - **Çıkış iptali Redis'e bağlıdır:** çıkış anında Redis erişilemezse erişim token'ının iptali yalnızca isteği işleyen API kopyasında tutulur; diğer kopyalarda token en çok 15 dk (kalan ömrü) geçerli kalabilir. Redis okunamadığında istekleri reddetmek kesinti boyunca tüm oturumları düşüreceği için bu risk bilerek kabul edildi.
 - **Zamanlayıcı tek liderde** (APScheduler ayrı `worker` servisinde; birden çok worker kopyasında PostgreSQL advisory lock ile yalnızca lider çalıştırır, `app/services/leader.py`). Sunucu kapalıyken kaçan hatırlatmalar sonradan gönderilmez.
 - **iOS'ta web push** yalnızca 16.4+ ve ana ekrana eklenmiş uygulamada çalışır.
-- **Koç yanıt kalitesi** insan/klinisyen değerlendirmesiyle ölçülmedi; `python -m scripts.eval_coach --live` (`backend/scripts/eval_coach.py`) 232 senaryoyu gerçek Claude'a karşı koşabilir (gelecek çalışma).
+- **Koç yanıt kalitesi** insan/klinisyen değerlendirmesiyle ölçülmedi; `python -m scripts.eval_coach --live` (`backend/scripts/eval_coach.py`) 269 senaryoyu gerçek Claude'a karşı koşabilir (gelecek çalışma).
 - **Eğitim içeriği** (31 kürate kayıt) klinisyen tarafından gözden geçirilmedi (`reviewed: false`).
