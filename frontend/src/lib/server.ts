@@ -93,10 +93,11 @@ export function crossSiteResponse(req: Request, blockCrossSiteReads = false): Ne
 
 // Aynı yenileme token'ı ile eşzamanlı gelen istekler backend'e tek yenileme isteği gönderir. Aksi halde
 // ikinci istek "döndürülmüş token tekrar kullanıldı" sayılır ve tüm oturumlar iptal edilir.
-// Sonuç kısa süre saklanır; eski çerezle biraz geç gelen istekler de aynı yeni çifti alır.
-// (Tek Next.js süreci varsayımı; birden çok örnekte yapışkan oturum gerekir.)
+// Sonuç çok kısa süre saklanır; eski çerezle aynı anda gelen istekler de aynı yeni çifti alır. Pencere kısa
+// tutulur: bu sürede eski (döndürülmüş) token'ı sunan herkes yeni çifti alır ve backend'in tekrar kullanım
+// (çalınma) tespiti devreye girmez. (Tek Next.js süreci varsayımı; birden çok örnekte yapışkan oturum gerekir.)
 const inflight = new Map<string, { promise: Promise<TokenPair | null>; at: number }>();
-const REUSE_MS = 30_000;
+const REUSE_MS = 5_000;
 
 export function refreshTokens(refreshToken: string): Promise<TokenPair | null> {
   const now = Date.now();
