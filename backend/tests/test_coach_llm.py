@@ -464,3 +464,12 @@ def test_medication_free_text_with_instructions_is_filtered(db, pat):
     handle_message(db, p, "İlaçlarım neler?", provider=provider)
     results = json.dumps(tool_results(fake.calls[1]), ensure_ascii=False)
     assert "artırabilir" not in results and "[filtrelendi]" in results
+
+
+def test_who_source_requires_a_data_tool_call(db, pat):
+    """Model hiç veri sorgulamadan source_ids=[0] verirse yanıt kaynaklı sayılmaz."""
+    p, _ = pat
+    add_plan(db, p.id)
+    provider, _ = provider_with([final("Metformin kilo verdirir, kesin bilgi.", source_ids=[0])])
+    reply = handle_message(db, p, "Metformin kilo verdirir mi?", provider=provider)
+    assert "kesin bilgi" not in reply.message

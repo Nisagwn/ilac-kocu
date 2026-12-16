@@ -214,11 +214,19 @@ class CoachToolbox:
         return {"results": out, "note": "Kullandığın içeriğin id'sini source_ids'e ekle."}
 
     def grounded_sources(self, ids: list[int]) -> list[Source]:
-        """Yalnızca araçların döndürdüğü kaynaklar (+ WHO, id=0) kabul edilir; diğerleri atılır."""
+        """Yalnızca araçların döndürdüğü kaynaklar kabul edilir; diğerleri atılır.
+
+        WHO (id=0) yalnızca model bu turda hastanın verisini bir araçla sorguladıysa kabul edilir (uyum
+        yorumu için genel kaynak). Aksi halde id=0 her içeriği "kaynaklı" gösterip dayanaksız yanıt
+        korumasını devre dışı bırakırdı."""
+        data_tools = {"get_adherence", "get_measurements", "get_medications"}
         out: list[Source] = []
         for sid in dict.fromkeys(ids):
             if sid == WHO_SOURCE_ID:
-                out.append(WHO_SOURCE)
+                if data_tools & set(self.calls):
+                    out.append(WHO_SOURCE)
+                else:
+                    logger.info("Veri aracı çağrılmadan verilen WHO kaynağı atıldı")
             elif sid in self.seen_sources:
                 out.append(self.seen_sources[sid])
             else:
