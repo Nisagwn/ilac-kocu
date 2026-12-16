@@ -35,6 +35,11 @@ async function forward(req: Request, { params }: { params: Promise<{ path: strin
   const blocked = crossSiteResponse(req, true);
   if (blocked) return blocked;
   const { path } = await params;
+  // Yol geçişi: "." / ".." segmentleri (ör. %2e%2e) fetch'te normalize edilip /v1 dışına (/docs,
+  // /openapi.json, /health) çıkabilirdi. Proxy yalnızca /v1 altındaki iş uçlarına iletir.
+  if (path.some((s) => s === "." || s === ".." || s.includes("/") || s.includes("\\"))) {
+    return NextResponse.json({ detail: "Geçersiz yol" }, { status: 400 });
+  }
   const jar = await cookies();
   const token = jar.get(TOKEN_COOKIE)?.value;
   const refresh = jar.get(REFRESH_COOKIE)?.value;
