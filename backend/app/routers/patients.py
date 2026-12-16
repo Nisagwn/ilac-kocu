@@ -7,8 +7,13 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import joinedload
 
 from app.deps import (
-    DB, CurrentUser, get_own_patient, get_patient_for_read, get_patient_for_write,
-    record_patient_reads, require_roles,
+    DB,
+    CurrentUser,
+    get_own_patient,
+    get_patient_for_read,
+    get_patient_for_write,
+    record_patient_reads,
+    require_roles,
 )
 from app.models import AccessLog, Alert, Measurement, Patient, PatientCaregiver, Role, Severity, User
 from app.schemas import (
