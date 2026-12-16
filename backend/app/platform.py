@@ -35,7 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.db import get_db
 from app.models import IdempotencyKey
-from app.security import decode_token
+from app.security import decode_token, is_jti_denied
 from app.services import ratelimit
 
 API_PREFIX = "/v1"
@@ -69,14 +69,17 @@ def _header(scope: Scope, name: bytes) -> str | None:
 
 
 def _user_id(scope: Scope) -> int | None:
-    """Bearer JWT'den kullanıcı kimliği (imza + süre doğrulanır; iptal listesine route'taki bağımlılık bakar)."""
+    """Bearer JWT'den kullanıcı kimliği: imza, süre, tür ve çıkışla iptal edilmemiş olması doğrulanır.
+
+    İptal kontrolü burada da şart: idempotency tekrarında rota hiç çağrılmaz, saklanan yanıt doğrudan döner;
+    çıkış yapılmış bir token kaydedilmiş yanıtı (hasta verisi) yeniden alamamalı."""
     auth = _header(scope, b"authorization") or ""
     scheme, _, token = auth.partition(" ")
     if scheme.lower() != "bearer" or not token:
         return None
     try:
         payload = decode_token(token.strip())
-        if payload.get("typ", "access") != "access":
+        if payload.get("typ", "access") != "access" or is_jti_denied(payload["jti"]):
             return None
         return int(payload["sub"])
     except Exception:

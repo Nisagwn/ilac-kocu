@@ -301,6 +301,17 @@ def test_idempotency_keys_are_scoped_per_user(client, patient):
     assert "idempotent-replayed" not in r2.headers
 
 
+def test_idempotency_replay_refused_after_logout(client, patient):
+    """Tekrar yanıtı rotayı çağırmadan döner; çıkışla iptal edilen token saklanan yanıtı alamamalı."""
+    _, h = patient
+    url = f"/v1/patients/{_pid(patient)}/measurements"
+    hk = {**h, "Idempotency-Key": "cikis-sonrasi"}
+    assert client.post(url, headers=hk, json=GLU).status_code == 201
+    assert client.post("/v1/auth/logout", headers=h).status_code == 204
+    r = client.post(url, headers=hk, json=GLU)
+    assert r.status_code == 401 and "idempotent-replayed" not in r.headers
+
+
 def test_idempotency_failed_request_not_stored(client, patient):
     _, h = patient
     pid = _pid(patient)
