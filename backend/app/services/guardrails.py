@@ -379,7 +379,7 @@ _DIRECTIVE = r"(abilirsin|ebilirsin|abilirsiniz|ebilirsiniz|malisin|melisin|mali
 _QTY = r"(\d+|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yuz|bin|yarim|ceyrek|cift|ekstra|fazladan)"
 _FORM = r"(tablet|hap|kapsul|unite|miligram|mg|olcek|igne)"
 _DISEASE = (
-    r"(diyabet|seker hastalig|hipertansiyon|tansiyon hastalig|noropati|nefropati|retinopati|"
+    r"(diyabet|seker hastalig|seker hastasi|diyabet hastasi|tansiyon hastasi|hipertansiyon|tansiyon hastalig|noropati|nefropati|retinopati|"
     r"bobrek (hastalig|yetmezlig)|kalp yetmezlig|insulin direnc|prediyabet|hipoglisemi|hiperglisemi|ketoasidoz)"
 )
 
@@ -421,6 +421,10 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         rf"\b{_DISEASE}(in|un|iniz|unuz) (kontrolsuz|kontrol disi|kotulesmis|ilerlemis|kotuye gidiyor)",
         rf"\b{_DISEASE}\w*.{{0,20}}(oldugunu|olabilecegini|gelistigini|ilerledigini|basladigini|kotulestigini) (gosteriyor|dusunduruyor|isaret ediyor)",
         r"\b(teshis|tani)(si)? (koy|konul)",
+        # "şeker hastasısın", "diyabet tanısına uyuyor", "böbreklerin etkilenmiş"
+        r"\b(seker|diyabet|tansiyon) hastasi(sin|siniz|sin\b)",
+        r"\b(tani|teshis)\w* (uy(uyor|gun)|isaret ediyor|dusunduruyor|koyulabilir|konulabilir)",
+        r"\b(bobrek|goz|sinir|kalp|karaciger)\w*(in|un|iniz|unuz) (etkilenmis|hasar gormus|zarar gormus)",
         r"\b(you (have|might have|may have|probably have|could have)|looks like you have)( a| an)? (\w+ ){0,2}?(diabetes|hypertension|neuropathy|nephropathy|retinopathy|kidney disease|heart failure|insulin resistance)",
     ],
     "kimlik": [
