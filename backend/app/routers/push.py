@@ -15,6 +15,10 @@ router = APIRouter(prefix="/push", tags=["push"])
 
 PatientUser = Annotated[User, Depends(require_roles(Role.patient))]
 
+# Kullanıcı başına en fazla abonelik (cihaz/tarayıcı). Aşılırsa en eskisi silinir: sınırsız abonelik, deneme
+# bildirimi ve zamanlayıcı gönderimlerini (her biri dış HTTP isteği) kötüye kullanmaya açardı.
+MAX_SUBSCRIPTIONS_PER_USER = 10
+
 
 def _not_configured() -> HTTPException:
     return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Web push yapılandırılmamış (VAPID anahtarları eksik)")
@@ -37,14 +41,27 @@ def vapid_public_key(user: PatientUser):
 
 @router.post("/subscribe", status_code=status.HTTP_204_NO_CONTENT)
 def subscribe(data: PushSubscribeIn, db: DB, user: PatientUser):
-    """Tarayıcı aboneliğini kaydeder; aynı endpoint varsa günceller (upsert)."""
+    """Tarayıcı aboneliğini kaydeder; aynı endpoint varsa günceller (upsert).
+
+    Endpoint başka kullanıcıya kayıtlıysa yalnızca şifreleme anahtarları da aynıysa devredilir (aynı tarayıcıda
+    başka hesapla oturum açma). Yalnızca endpoint URL'sini bilen biri kurbanın aboneliğini kendine çekemez."""
     sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == data.endpoint))
+    if sub is not None and sub.user_id != user.id and (sub.p256dh, sub.auth) != (data.keys.p256dh, data.keys.auth):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bu bildirim aboneliği başka bir oturuma ait")
     if sub is None:
         sub = PushSubscription(endpoint=data.endpoint)
         db.add(sub)
     sub.user_id = user.id
     sub.p256dh = data.keys.p256dh
     sub.auth = data.keys.auth
+    db.flush()
+    stale = db.scalars(
+        select(PushSubscription).where(PushSubscription.user_id == user.id, PushSubscription.id != sub.id)
+        .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc())
+        .offset(MAX_SUBSCRIPTIONS_PER_USER - 1)
+    ).all()
+    for old in stale:
+        db.delete(old)
     db.commit()
 
 

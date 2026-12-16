@@ -69,6 +69,33 @@ def test_subscribe_upsert_and_unsubscribe(client, db, patient):
     assert client.request("DELETE", "/push/subscribe", headers=h, json={"endpoint": "yok"}).status_code == 204
 
 
+def test_subscription_of_another_user_cannot_be_taken_over(client, db, patient):
+    """Endpoint URL'sini bilmek yetmez: farklı anahtarla başka kullanıcının aboneliği devralınamaz."""
+    victim_user, vh = patient
+    subscribe(client, vh)
+    _, ah = register(client, "saldirgan@example.com")
+    r = client.post("/push/subscribe", headers=ah, json={**SUB, "keys": {"p256dh": "SALDIRGAN", "auth": "x"}})
+    assert r.status_code == 409
+    sub = db.scalar(select(PushSubscription))
+    assert sub.user_id == victim_user["id"] and sub.p256dh == SUB["keys"]["p256dh"]
+    # Aynı tarayıcı (aynı anahtarlar) başka hesapla oturum açarsa abonelik yeni hesaba geçer
+    assert client.post("/push/subscribe", headers=ah, json=SUB).status_code == 204
+    db.refresh(sub)
+    assert sub.user_id != victim_user["id"]
+
+
+def test_subscriptions_per_user_are_capped(client, db, patient):
+    from app.routers.push import MAX_SUBSCRIPTIONS_PER_USER
+
+    _, h = patient
+    for i in range(MAX_SUBSCRIPTIONS_PER_USER + 5):
+        subscribe(client, h, f"https://push.example.com/cihaz-{i}")
+    endpoints = set(db.scalars(select(PushSubscription.endpoint)).all())
+    assert len(endpoints) == MAX_SUBSCRIPTIONS_PER_USER
+    assert f"https://push.example.com/cihaz-{MAX_SUBSCRIPTIONS_PER_USER + 4}" in endpoints
+    assert "https://push.example.com/cihaz-0" not in endpoints
+
+
 def test_push_role_restriction(client, clinician):
     _, dh = clinician
     assert client.post("/push/subscribe", headers=dh, json=SUB).status_code == 403
