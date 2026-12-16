@@ -120,6 +120,7 @@ export function MedicationForm({
             id={`${idp}-ing`}
             className={cn("h-10", link.kind === "catalog" && "bg-muted")}
             value={ingredient}
+            maxLength={120}
             readOnly={link.kind === "catalog"}
             aria-describedby={`${idp}-ing-hint`}
             onChange={(e) => setIngredient(e.target.value)}
@@ -206,7 +207,7 @@ export function MedicationForm({
 
       <div className="space-y-1.5">
         <Label htmlFor={`${idp}-notes`}>Notlar</Label>
-        <Textarea id={`${idp}-notes`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="ör. kahvaltıyla birlikte" />
+        <Textarea id={`${idp}-notes`} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} placeholder="ör. kahvaltıyla birlikte" />
       </div>
 
       {(localError || error) && (

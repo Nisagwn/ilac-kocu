@@ -114,12 +114,18 @@ class ScheduleOut(ORM):
     start_date: date
 
 
+# Sınırlar veritabanı sütunlarıyla aynı (String(120)); not uzunluğu günlük notlarla aynı
+MAX_MED_TEXT = 120
+MAX_NOTE = 1000
+MAX_SCHEDULES = 12  # ilaç başına saat planı
+
+
 class MedicationIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    active_ingredient: str | None = None
-    dose_text: str | None = Field(default=None, max_length=120, description="Hekimin yazdığı doz, ör. '1000 mg'")
-    notes: str | None = None
-    schedules: list[ScheduleIn] = Field(default_factory=list)
+    name: str = Field(min_length=1, max_length=MAX_MED_TEXT)
+    active_ingredient: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    dose_text: str | None = Field(default=None, max_length=MAX_MED_TEXT, description="Hekimin yazdığı doz, ör. '1000 mg'")
+    notes: str | None = Field(default=None, max_length=MAX_NOTE)
+    schedules: list[ScheduleIn] = Field(default_factory=list, max_length=MAX_SCHEDULES)
     catalog_id: int | None = Field(
         default=None,
         description="İlaç kataloğundan seçildiyse katalog id'si (GET /drugs/search). Verilirse etken madde "
@@ -129,13 +135,13 @@ class MedicationIn(BaseModel):
 
 
 class MedicationUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=MAX_MED_TEXT)
     catalog_id: int | None = None  # gönderilip null ise katalog bağı kaldırılır (doğrulanmamış)
-    active_ingredient: str | None = None
-    dose_text: str | None = None
-    notes: str | None = None
+    active_ingredient: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    dose_text: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    notes: str | None = Field(default=None, max_length=MAX_NOTE)
     active: bool | None = None
-    schedules: list[ScheduleIn] | None = None
+    schedules: list[ScheduleIn] | None = Field(default=None, max_length=MAX_SCHEDULES)
 
 
 class MedicationOut(ORM):
