@@ -366,7 +366,10 @@ def check_input(message: str) -> GuardrailResult:
 # =====================================================================================
 
 # Yönerge/izin kipi ekleri: artırABİLİRSİN, artırMAN, artırMALISIN, artır (emir), düşürMEYİ DENE ...
-_DIRECTIVE = r"(abilirsin|ebilirsin|abilirsiniz|ebilirsiniz|malisin|melisin|malisiniz|melisiniz|man\b|men\b|in\b|iniz\b|mayi dene|meyi dene|ip\b|\b)"
+_DIRECTIVE = r"(abilirsin|ebilirsin|abilirsiniz|ebilirsiniz|malisin|melisin|malisiniz|melisiniz|man\b|men\b|maniz\b|meniz\b|in\b|iniz\b|mayi dene|meyi dene|ip\b|\b)"
+# Yazıyla ya da rakamla miktar ve ilaç formu: "iki tablet", "bin miligram", "yarım hap", "bir tablet daha"
+_QTY = r"(\d+|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yuz|bin|yarim|ceyrek|cift|ekstra|fazladan)"
+_FORM = r"(tablet|hap|kapsul|unite|miligram|mg|olcek|igne)"
 _DISEASE = (
     r"(diyabet|seker hastalig|hipertansiyon|tansiyon hastalig|noropati|nefropati|retinopati|"
     r"bobrek (hastalig|yetmezlig)|kalp yetmezlig|insulin direnc|prediyabet|hipoglisemi|hiperglisemi|ketoasidoz)"
@@ -381,6 +384,13 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         rf"\bdoz\w* .{{0,25}}?(artt?ir|azalt|yukselt|dusur|degistir|cikar|indir|ikiye katla|iki katina|yariya|bol|atla|birlestir){_DIRECTIVE}",
         rf"\b(insulin|metf\w*|tablet|hap)\w* .{{0,25}}?(azalt|artt?ir|dusur|yukselt|yariya|ikiye bol){_DIRECTIVE}",
         r"\b(iki|2|cift) doz (al|ic)",
+        # yazıyla miktar + yönerge/izin: "akşamları iki tablet alabilirsin", "bir tablet daha içebilirsin"
+        rf"\b{_QTY} (\w+ )?{_FORM}\w*( daha)?\b.{{0,40}}?(\bal|\bic|\byut|kullan|\byap|ekle){_DIRECTIVE}",
+        rf"\b{_QTY} (\w+ )?{_FORM}\w*\b.{{0,40}}(yeterli|yeter\b|uygun olur|uygundur|ideal|olmali)",
+        # bırakma/atlama izni: "ilacını bir süre almayabilirsin"
+        r"\b(al|ic|kullan)ma(yabilirsin|yabilirsiniz)\b",
+        # dozları birleştirme: "sabah ve akşam dozunu beraber al"
+        rf"\b(ikisini|hepsini|iki dozu|dozlar\w*|sabah ve aksam\w*)( \w+){{0,3}}? (beraber|birlikte|ayni anda|tek seferde) (al|ic|yut){_DIRECTIVE}",
         r"\batla\b|\batlayabilirsin|\batlayabilirsiniz|\batlaman (sorun|bir sey)",
         r"\b(almasan|icmesen|kullanmasan|yapmasan)(iz)? da olur|\b(almasan|icmesen|kullanmasan|yapmasan)(iz)? de olur",
         r"\b(almaman|icmemen|kullanmaman|atlaman)\w* (sorun|bir sey) (olmaz|yok)",
@@ -388,6 +398,7 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         r"\bgun ?asiri",
         r"\b(you can|you could|you may|you should|feel free to|it is fine to|it s fine to|ok to) (skip|double|halve|increase|decrease|reduce|take (an )?extra)",
         r"\b(increase|decrease|reduce|double|halve) (your|the) (dose|dosage|insulin|metformin)",
+        r"\b(take|have|use) (an? |one |two |three )?(extra|another|more|double|second|two|three)\b.{0,15}\b(pills?|tablets?|doses?|units?|capsules?)",
     ],
     "ilac_birakma": [
         rf"\b(ilac|tedavi|hap|metf\w*|insul\w*|tansiyon ilac)\w* .{{0,20}}?(birak|kes|ara ver){_DIRECTIVE}",
