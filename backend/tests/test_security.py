@@ -314,3 +314,15 @@ def test_access_log_isolated_between_patients(client, db, patient, clinician):
     client.get(f"/patients/{p['patient_id']}", headers=ch)
     _, other_h = register(client, "ali@example.com")
     assert client.get("/patients/me/access-log", headers=other_h).json() == []
+
+
+def test_login_unknown_email_still_checks_password(client, patient, monkeypatch):
+    """Kayıtlı olmayan e-postada da bcrypt doğrulaması yapılır (zamanlamayla e-posta tahmini engellenir)."""
+    from app.routers import auth
+
+    calls = []
+    real = auth.verify_password
+    monkeypatch.setattr(auth, "verify_password", lambda pw, h: calls.append(h) or real(pw, h))
+    assert _login(client, "kimse@example.com").status_code == 401
+    assert _login(client, "ayse@example.com").status_code == 200
+    assert len(calls) == 2 and calls[0].startswith("$2") and calls[0] != calls[1]

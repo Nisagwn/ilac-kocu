@@ -129,6 +129,12 @@ def _revoke_all(db, user_id: int) -> None:
     )
 
 
+@lru_cache(maxsize=1)
+def _dummy_password_hash() -> str:
+    """Kayıtlı olmayan e-postada da parola doğrulaması aynı sürede yapılsın diye kullanılan sabit hash."""
+    return hash_password(new_refresh_token())
+
+
 def _invalid_refresh() -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, "Oturum yenilenemedi, lütfen tekrar giriş yapın")
 
@@ -170,7 +176,9 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request
     check_rate_limit(f"login:ip:{client_ip(request)}", s.login_ip_limit, s.login_ip_window_seconds)
     check_rate_limit(f"login:email:{email}", s.login_email_limit, s.login_email_window_seconds)
     user = db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(form.password, user.password_hash):
+    # Kullanıcı yoksa da bcrypt çalışır: yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
+    password_ok = verify_password(form.password, user.password_hash if user else _dummy_password_hash())
+    if user is None or not password_ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta veya şifre hatalı")
     out, _ = _issue_pair(db, user)
     db.commit()
