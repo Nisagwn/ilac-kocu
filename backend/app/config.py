@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     login_email_window_seconds: int = 900
     register_ip_limit: int = 5  # IP başına saatlik kayıt
     register_ip_window_seconds: int = 3600
+    # Hekim atama / bakım veren ekleme (e-postayla hesap arama): hasta başına saatlik deneme. Yanıt hesabın
+    # var olup olmadığını gösterdiği için toplu e-posta sorgulamasını (hesap keşfi) sınırlar.
+    account_lookup_limit: int = 10
+    account_lookup_window_seconds: int = 3600
     # --- Kullanıcı başına genel istek sınırı (token bucket, app/platform.py) ---
     rate_limit_enabled: bool = True  # testlerde kapalı (tests/conftest.py)
     rate_limit_write_per_minute: int = 60  # POST/PUT/PATCH/DELETE

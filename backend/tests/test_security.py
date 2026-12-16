@@ -374,3 +374,16 @@ def test_demo_accounts_disabled_unless_demo_mode(client, db, monkeypatch):
     pair = _login(client, "hasta@demo.local").json()
     monkeypatch.setattr(get_settings(), "demo_mode", False)
     assert client.post("/auth/refresh", json={"refresh_token": pair["refresh_token"]}).status_code == 401
+
+
+def test_account_lookup_endpoints_are_rate_limited(client, patient):
+    """Hekim atama ve bakım veren ekleme, e-postanın kayıtlı olup olmadığını gösterir: toplu sorgu sınırlanır."""
+    from app.config import get_settings
+
+    _, h = patient
+    limit = get_settings().account_lookup_limit
+    for i in range(limit):
+        r = client.put("/patients/me/clinician", headers=h, json={"clinician_email": f"dr{i}@example.com"})
+        assert r.status_code == 404
+    r = client.post("/patients/me/caregivers", headers=h, json={"caregiver_email": "yakin@example.com"})
+    assert r.status_code == 429 and "Retry-After" in r.headers

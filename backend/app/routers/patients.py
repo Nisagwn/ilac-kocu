@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import joinedload
 
+from app.config import get_settings
 from app.deps import (
     DB,
     CurrentUser,
@@ -31,6 +32,7 @@ from app.services import summary as summary_service
 from app.services.adherence import adherence_band
 from app.services.clinical_insights import adherence_overview
 from app.services.coach import get_adherence
+from app.services.ratelimit import check_rate_limit
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -166,10 +168,17 @@ def patient_adherence(patient_id: int, db: DB, user: CurrentUser, days: Annotate
     )
 
 
+def _check_lookup_limit(user: User) -> None:
+    """E-postayla hekim/bakım veren arayan uçlar ortak sayaç kullanır (hesap keşfine karşı)."""
+    s = get_settings()
+    check_rate_limit(f"account-lookup:user:{user.id}", s.account_lookup_limit, s.account_lookup_window_seconds)
+
+
 @router.put("/me/clinician", response_model=PatientOut)
 def assign_clinician(data: AssignClinicianIn, db: DB, user: Annotated[User, Depends(require_roles(Role.patient))]):
     """Hasta, takip edecek hekimi e-posta ile seçer (veri paylaşımı hastanın onayıyla olur)."""
     p = get_own_patient(db, user)
+    _check_lookup_limit(user)
     doc = db.scalar(select(User).where(User.email == data.clinician_email.lower(), User.role == Role.clinician))
     if (doc is None or doc.clinician is None or not doc.clinician.is_verified
             or is_disabled_demo_account(doc.email)):
@@ -192,6 +201,7 @@ def unassign_clinician(db: DB, user: Annotated[User, Depends(require_roles(Role.
 @router.post("/me/caregivers", status_code=status.HTTP_204_NO_CONTENT)
 def add_caregiver(data: AddCaregiverIn, db: DB, user: Annotated[User, Depends(require_roles(Role.patient))]):
     p = get_own_patient(db, user)
+    _check_lookup_limit(user)
     cg = db.scalar(select(User).where(User.email == data.caregiver_email.lower(), User.role == Role.caregiver))
     if cg is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bakım veren hesabı bulunamadı")
