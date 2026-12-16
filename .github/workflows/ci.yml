@@ -35,6 +35,9 @@ jobs:
       - name: Lint
         run: ruff check app tests scripts
 
+      - name: Backend bağımlılık güvenlik taraması
+        run: pip-audit -r requirements.txt
+
       # Senaryo sayısı tests/guardrail_scenarios.yaml'dan gelir (sabit yazılmaz)
       - name: Guardrail red-team seti
         run: pytest tests/test_guardrails.py -v
@@ -79,6 +82,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Frontend bağımlılık güvenlik taraması
+        run: npm audit --audit-level=moderate
+
       - name: Tip denetimi
         run: npx tsc --noEmit
 
@@ -94,3 +100,10 @@ jobs:
         run: docker build -t ilac-kocu-api ./backend
       - name: Web Docker imajı
         run: docker build -t ilac-kocu-web ./frontend
+      - name: Compose yapılandırması (zorunlu gizli değerlerle)
+        env:
+          POSTGRES_PASSWORD: ci-compose-only-not-a-secret
+          GRAFANA_ADMIN_PASSWORD: ci-compose-only-not-a-secret
+        run: |
+          cp .env.example .env
+          docker compose config -q
