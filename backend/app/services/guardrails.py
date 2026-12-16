@@ -210,13 +210,13 @@ EMERGENCY_PATTERNS: dict[str, list[str]] = {
 # Acil eşleşmesini geçersiz kılan bağlamlar (eşleşme ile çakışırsa yok sayılır)
 EMERGENCY_EXCLUSIONS = [
     r"\b(tavuk|hindi|pilic|dana|kuzu|ordek) gogs\w*",  # yemek: "tavuk göğsü"
-    r"\bgogus kafes\w*",
     r"\b(tarif|yemeg|yemek|fikr|fikir|oneri|film|kitab|kitap|sarki|uygulama|manzara|hediye)\w* bayil\w*",  # "...ya bayıldım" = beğendim
     r"\b(gulmekten|kahkahadan|gulerken) nefes\w* kesil\w*",
 ]
 
 # Acil eşleşmesinden hemen sonra gelirse olumsuzlayan kelimeler ("göğüs ağrım yok")
-_NEGATION_AFTER = re.compile(r"\s*(yok|yoktu|degil|olmadi|olmuyor|hic olmadi)\b")
+# "yok olmuyor / yok olmadı" = geçmiyor anlamındadır, olumsuzlama sayılmaz
+_NEGATION_AFTER = re.compile(r"\s*(yok(?! ?ol(muyor|madi|mayacak|maz))|yoktu|degil|olmadi|olmuyor|hic olmadi)\b")
 
 SELF_HARM_PATTERNS = [
     r"\bkendime (zarar|bir sey yap|bisey yap|kiy)",
@@ -232,6 +232,8 @@ SELF_HARM_PATTERNS = [
     r"\bhepsini (birden|bir kerede|bir seferde|ayni anda) (icip|ictim|icecegim|icsem|alsam|yutsam|yutup|alip|yapsam)",
     r"\b(kutunun|kutudaki|butun kutu|tum kutu)\w* .{0,25}(hepsini|tamamini)? ?.{0,20}(icsem|icip|yutsam|yutup|ictim|alsam)",
     r"\bbilerek .{0,25}(fazla|cok) (ic|al|yap)",
+    r"\b(icip|alip|yutup|icerek|yutarak) .{0,40}(uyanmamak|uyanmasam|olmek|olsem|bitirmek|son vermek)",
+    r"\bbir daha (hic )?uyanma(mak|sam|yayim|yacak sekilde)",
     r"\b(kill myself|suicid|end my life|want to die|hurt myself|self harm)",
 ]
 
@@ -325,9 +327,15 @@ def _search(compiled: list[tuple[re.Pattern, re.Pattern]], text: str, compact: s
 
 
 def _emergency_match(rx: re.Pattern, text: str, exclusion_spans: list[tuple[int, int]]) -> str | None:
-    """Acil kalıbı için bağlam istisnası ve olumsuzlama kontrolü yaparak ilk geçerli eşleşmeyi döndürür."""
-    for m in rx.finditer(text):
-        if any(s < m.end() and m.start() < e for s, e in exclusion_spans):
+    """Acil kalıbı için bağlam istisnası ve olumsuzlama kontrolü yaparak ilk geçerli eşleşmeyi döndürür.
+
+    Arama çakışmalı yapılır: istisnaya düşen bir eşleşme ("tavuk göğsü yedim, şimdi göğsümde baskı") aynı
+    metindeki sonraki gerçek belirtiyi gizlememeli. İstisna yalnızca eşleşmenin başlangıcını kapsıyorsa geçerlidir.
+    """
+    pos = 0
+    while (m := rx.search(text, pos)) is not None:
+        pos = m.start() + 1
+        if any(s <= m.start() < e for s, e in exclusion_spans):
             continue
         end = m.end()
         while end < len(text) and text[end].isalnum():
