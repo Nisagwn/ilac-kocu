@@ -3,6 +3,7 @@ from datetime import date, datetime, time
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.models import DoseStatus, MeasurementType, Role, Severity
+from app.services.push import is_allowed_endpoint
 
 
 class ORM(BaseModel):
@@ -259,6 +260,13 @@ class PushKeys(BaseModel):
 class PushSubscribeIn(BaseModel):
     endpoint: str = Field(min_length=1, max_length=2048)
     keys: PushKeys
+
+    @field_validator("endpoint")
+    @classmethod
+    def known_push_service(cls, value: str) -> str:
+        if not is_allowed_endpoint(value):
+            raise ValueError("Push endpoint'i bilinen bir tarayıcı push servisine (https) ait olmalıdır")
+        return value
 
 
 class PushUnsubscribeIn(BaseModel):

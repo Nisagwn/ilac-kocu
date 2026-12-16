@@ -12,7 +12,7 @@ from app.main import app
 from app.models import MedicationSchedule, PushSubscription, ReminderLog
 from app.routers.doses import local_today
 from app.routers.push import get_push_sender
-from app.services.push import PushFailed, PushGone
+from app.services.push import PushFailed, PushGone, send_to_user
 from app.services.reminders import scheduler_should_start, send_due_reminders
 from tests.conftest import register
 
@@ -219,3 +219,47 @@ def test_summaries_authorization(client, patient, clinician):
     client.put("/patients/me/clinician", headers=h, json={"clinician_email": "dr.mehmet@example.com"})
     assert client.get(f"/summaries/{pid}", headers=dh).status_code == 200
     assert client.get("/summaries/9999", headers=h).status_code == 404
+
+
+# ---------------- SSRF: endpoint yalnızca bilinen push servisleri ----------------
+@pytest.mark.parametrize("endpoint", [
+    "http://push.example.com/abc",  # https değil
+    "https://169.254.169.254/latest/meta-data",  # bulut metadata servisi
+    "https://127.0.0.1/x",
+    "https://[::1]/x",
+    "https://redis:6379/x",  # iç servis adı
+    "https://push.example.com:8443/x",  # özel port
+    "https://user:pw@push.example.com/x",
+    "https://push.example.com.evil.com/x",  # izinli adı önek olarak kullanan alan
+    "https://evilpush.example.com.attacker.org/x",
+    "file:///etc/passwd",
+    "not a url",
+])
+def test_subscribe_rejects_non_push_endpoints(client, patient, endpoint):
+    _, h = patient
+    r = client.post("/push/subscribe", headers=h, json={**SUB, "endpoint": endpoint})
+    assert r.status_code == 422, endpoint
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/abc",
+    "https://wns2-par02p.notify.windows.com/w/?token=abc",
+])
+def test_real_push_services_allowed(endpoint):
+    from app.services.push import is_allowed_endpoint
+
+    assert is_allowed_endpoint(endpoint, ["fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com",
+                                          "notify.windows.com"])
+
+
+def test_stored_disallowed_endpoint_is_never_called(client, db, patient):
+    """Doğrulamadan önce kaydedilmiş iç ağ adresine istek atılmaz; abonelik silinir."""
+    user, _ = patient
+    db.add(PushSubscription(user_id=user["id"], endpoint="http://169.254.169.254/latest", p256dh="k", auth="a"))
+    db.commit()
+    fake = FakeSender()
+    assert send_to_user(db, user["id"], {"title": "x"}, fake) == 0
+    db.commit()
+    assert fake.calls == [] and db.query(PushSubscription).count() == 0
