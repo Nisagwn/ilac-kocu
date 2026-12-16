@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 
 from app.config import get_settings
-from app.deps import DB, CurrentUser, TokenPayload
+from app.deps import DB, CurrentUser, TokenPayload, is_disabled_demo_account
 from app.models import Patient, RefreshToken, Role, User
 from app.schemas import RegisterIn, UserOut
 from app.security import (
@@ -185,7 +185,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request
     user = db.scalar(select(User).where(User.email == email))
     # Kullanıcı yoksa da bcrypt çalışır: yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
     password_ok = verify_password(form.password, user.password_hash if user else _dummy_password_hash())
-    if user is None or not password_ok:
+    if user is None or not password_ok or is_disabled_demo_account(user.email):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta veya şifre hatalı")
     if _account_blocked(user):
         raise _unverified()
@@ -213,7 +213,7 @@ def refresh(data: RefreshIn, db: DB):
     if _aware(rt.expires_at) <= datetime.now(UTC):
         raise _invalid_refresh()
     user = db.get(User, rt.user_id)
-    if user is None:
+    if user is None or is_disabled_demo_account(user.email):
         raise _invalid_refresh()
     if _account_blocked(user):  # doğrulaması kaldırılan hekimin oturumu yenilenmez
         _revoke_all(db, user.id)

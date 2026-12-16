@@ -23,6 +23,9 @@ def main() -> int:
     except ValidationError:
         print("Geçerli bir e-posta adresi girin.")
         return 2
+    if email.endswith("@demo.local"):
+        print("@demo.local adresleri yalnızca sentetik demo hesapları içindir ve doğrulanamaz.")
+        return 2
 
     full_name = input("Ad soyad: ").strip()
     if not 2 <= len(full_name) <= 120:

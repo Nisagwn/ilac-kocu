@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15  # erişim token'ı kısa ömürlü; oturum yenileme token'ıyla sürer
     refresh_token_days: int = 14  # yenileme token'ı ömrü (her kullanımda döndürülür)
+    # Bilinen parolalı sentetik demo hesapları (@demo.local) yalnızca yerel demo ortamında açılır
+    demo_mode: bool = False
 
     # --- Giriş/kayıt istek sınırı ---
     login_ip_limit: int = 5  # IP başına, login_ip_window_seconds içinde

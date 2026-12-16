@@ -18,6 +18,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.models import AccessLog, Patient, PatientCaregiver, Role, User
 from app.security import decode_token, is_jti_denied
@@ -54,9 +55,17 @@ TokenPayload = Annotated[dict, Depends(get_token_payload)]
 _AUDIT_CTX = "audit_ctx"
 
 
+DEMO_EMAIL_DOMAIN = "@demo.local"
+
+
+def is_disabled_demo_account(email: str) -> bool:
+    """Bilinen parolalı sentetik demo hesabı ve DEMO_MODE kapalı: oturum açamaz, token'ı kabul edilmez."""
+    return email.endswith(DEMO_EMAIL_DOMAIN) and not get_settings().demo_mode
+
+
 def get_current_user(request: Request, db: DB, payload: TokenPayload) -> User:
     user = db.get(User, int(payload["sub"]))
-    if user is None:
+    if user is None or is_disabled_demo_account(user.email):
         raise _cred_exc()
     if user.role == Role.clinician and (user.clinician is None or not user.clinician.is_verified):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")

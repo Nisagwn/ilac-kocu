@@ -353,3 +353,24 @@ def test_refresh_stops_when_clinician_verification_revoked(client, db, clinician
     r = client.post("/auth/refresh", json={"refresh_token": pair["refresh_token"]})
     assert r.status_code == 403
     assert db.query(RefreshToken).filter_by(user_id=user["id"], revoked_at=None).count() == 0
+
+
+def test_demo_accounts_disabled_unless_demo_mode(client, db, monkeypatch):
+    """Bilinen parolalı @demo.local hesapları DEMO_MODE kapalıyken giriş yapamaz, token'ları da geçmez."""
+    from app.config import get_settings
+    from app.models import Role, User
+    from app.security import hash_password
+
+    u = User(email="hasta@demo.local", password_hash=hash_password(PW), full_name="Demo", role=Role.caregiver)
+    db.add(u)
+    db.commit()
+    token = create_access_token(u.id, u.role.value)
+
+    monkeypatch.setattr(get_settings(), "demo_mode", False)
+    assert _login(client, "hasta@demo.local").status_code == 401
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
+    pair = _login(client, "hasta@demo.local").json()
+    monkeypatch.setattr(get_settings(), "demo_mode", False)
+    assert client.post("/auth/refresh", json={"refresh_token": pair["refresh_token"]}).status_code == 401

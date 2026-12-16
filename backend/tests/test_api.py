@@ -306,11 +306,13 @@ def test_drug_label_endpoint(client, patient, monkeypatch):
     assert client.get("/drugs/label?name=Glifor").status_code == 401
 
 
-def test_me_with_seed_style_local_email(client, db):
+def test_me_with_seed_style_local_email(client, db, monkeypatch):
     """Seed hesapları (@demo.local) EmailStr'ın reddettiği bir alan adı kullanır; /auth/me 500 vermemeli."""
+    from app.config import get_settings
     from app.models import Role, User
     from app.security import create_access_token, hash_password
 
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
     u = User(email="hasta@demo.local", password_hash=hash_password("demo12345"), full_name="Demo", role=Role.caregiver)
     db.add(u)
     db.commit()

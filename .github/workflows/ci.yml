@@ -60,7 +60,7 @@ jobs:
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
-          python -m app.seed
+          DEMO_MODE=true python -m app.seed
 
   frontend:
     runs-on: ubuntu-latest

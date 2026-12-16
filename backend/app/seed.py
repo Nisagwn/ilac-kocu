@@ -1,5 +1,6 @@
 """Demo için sentetik veri. Kullanım: python -m app.seed
 
+Demo hesapları yalnızca DEMO_MODE=true iken oluşturulur (bilinen parolalı hesaplar; yalnızca yerel demo).
 Oluşturulan hesaplar (şifre: demo12345):
   hasta@demo.local     — Tip 2 diyabet + hipertansiyon, 30 günlük doz ve ölçüm geçmişi
   hekim@demo.local     — hastanın hekimi
@@ -19,6 +20,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import (
     Alert,
@@ -107,6 +109,9 @@ def run() -> None:
     created, updated = seed_catalog(db)
     print(f"İlaç kataloğu (kürate TR): {created} eklendi, {updated} güncellendi. "
           "openFDA senkronu isteğe bağlı: python -m app.scripts.sync_drug_catalog")
+    if not get_settings().demo_mode:
+        print("Demo hesapları atlandı: DEMO_MODE kapalı (yalnızca yerel demo ortamında DEMO_MODE=true).")
+        return
     if db.scalar(select(User).where(User.email == "hasta@demo.local")):
         # Demo clinicians are synthetic and explicitly trusted only for local demonstrations.
         demo_doc = db.scalar(select(User).where(User.email == "hekim@demo.local", User.role == Role.clinician))
