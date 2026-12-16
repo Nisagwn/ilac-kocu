@@ -221,6 +221,11 @@ export function CoachScreen({ noteDay }: { noteDay?: string }) {
       <div>
         <h1 className="mb-2 text-xl font-semibold">Koç</h1>
         <EmergencyBanner />
+        <p className="mt-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
+          Sohbet mesajların, yönetici LLM işlemesini etkinleştirdiyse yapılandırılmış harici yapay zekâ sağlayıcısına
+          gönderilebilir. Bilinen kimlik bilgileri maskelenir; bu tam anonimleştirme değildir. Başka kişilerin adını,
+          adresini veya iletişim bilgisini yazma. Bu ayar kapalıysa kural tabanlı koç kullanılır.
+        </p>
       </div>
 
       <section aria-label="Sohbet geçmişi" aria-live="polite" className="flex-1 space-y-3">

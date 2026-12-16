@@ -19,7 +19,9 @@ export function DailyNoteCard({ today }: { today: string }) {
     <Card>
       <CardHeader>
         <CardTitle>Günlük not</CardTitle>
-        <CardDescription>Notunu yalnızca sen görebilirsin. Koçla paylaşmak için sohbette gönder.</CardDescription>
+        <CardDescription>
+          Notun hesabında sana özeldir. Koçta taslak açıp gönderirsen sohbet içeriği olur; LLM işlemesi açıksa harici sağlayıcıya da gidebilir.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <Label htmlFor="daily-note-day">Tarih</Label>
