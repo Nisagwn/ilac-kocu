@@ -404,3 +404,16 @@ def test_medication_update_field_limits(client, patient, patch):
     pid = user["patient_id"]
     med = add_med(client, pid, h)
     assert client.patch(f"/patients/{pid}/medications/{med['id']}", json=patch, headers=h).status_code == 422
+
+
+def test_measurement_in_future_rejected(client, patient):
+    from datetime import UTC, datetime, timedelta
+
+    user, h = patient
+    url = f"/patients/{user['patient_id']}/measurements"
+    future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    assert client.post(url, headers=h, json={"type": "glucose_fasting", "value": 110,
+                                             "measured_at": future}).status_code == 422
+    near = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()  # cihaz saati kayması payı
+    assert client.post(url, headers=h, json={"type": "glucose_fasting", "value": 110,
+                                             "measured_at": near}).status_code == 201
