@@ -8,7 +8,7 @@ Platform özel nitelikli kişisel veri (sağlık verisi) işler. Yaklaşım KVKK
 |---|---|
 | Veri minimizasyonu | TC kimlik no, adres, telefon toplanmaz. Hasta için yalnızca ad, e-posta, doğum yılı, hastalık türü tutulur. |
 | Amaçla sınırlılık | Veri yalnızca uyum takibi ve hekim bilgilendirmesi için kullanılır; reklam/analitik üçüncü taraf yok. |
-| Açık rıza | Kayıtta ayrı onay: (a) verinin hekimle paylaşılması, (b) mesajların LLM ile işlenmesi, (c) bakım veren eklenmesi. |
+| Açık rıza | Hasta verisi için kayıt onayı alınır. LLM aktarımı ayrıca sunucuda `LLM_PROCESSING_ENABLED=true` ile açılır; kullanıcı başına LLM onayı henüz uygulanmamıştır. Gerçek hasta verisi bu ders demosunda kullanılmamalıdır. |
 | Erişim kontrolü | Rol bazlı yetki (aşağıda), tüm yetki kontrolleri backend'de yapılır. |
 | Silme hakkı | Hasta hesabını sildiğinde kişisel veriler silinir, istatistik için yalnızca anonim toplamlar kalır. |
 
@@ -28,9 +28,10 @@ Yetkisiz erişimde kaynak varlığını sızdırmamak için **404** döner.
 
 ## 3. LLM'e giden veri
 
-- Hastanın adı, e-postası ve kimlik bilgisi **gönderilmez**; koç yalnızca takma kimlik (`patient_ref`) ve tool çağrısıyla dönen sayısal özetleri görür.
+- Kayıtlı ad/e-posta ve bilinen Türkiye telefon/T.C. kimlik numarası biçimleri maskelenir. Bu en iyi çabadır; serbest metindeki tüm kimlikleri tespit etmez. Koç ayrıca mesaj metnini, ilaç adlarını, ilaç planı alanlarını ve gerekli sayısal özetleri alabilir.
 - Tool'lar yalnızca o oturumdaki hastanın verisine erişebilir (hasta kimliği sunucu tarafında bağlanır, model parametre olarak veremez).
-- Sağlayıcı tarafında veri saklama/eğitime kullanma kapalı API ayarları tercih edilir; README'de belirtilir.
+- LLM aktarımı varsayılan olarak kapalıdır. Yalnızca yetkili dağıtım yöneticisi `LLM_PROCESSING_ENABLED=true` ile açabilir; OpenRouter seçilirse veri toplama tercihi `deny` gönderilir. Bu tercih sağlayıcı sözleşmesi ve veri konumu denetiminin yerini tutmaz.
+- **Veri konumu ve kullanıcı onayı:** sağlayıcı Anthropic veya OpenRouter olabilir; gerçek yönlendirme/işleme konumu sağlayıcı ve seçilen modele bağlıdır. Kullanıcı başına ayrı LLM onay kaydı henüz yoktur. Gerçek hasta verisiyle kullanım öncesinde sağlayıcı/ülke açıklaması ve kullanıcı onay akışı eklenmelidir.
 
 ## Veri akışları ve güven sınırları
 
@@ -46,7 +47,7 @@ flowchart LR
         RD[("Redis<br/>önbellek ve sayaç")]
     end
     subgraph T3["Üçüncü taraf servisler"]
-        LLM["Claude API<br/>ad ve e-posta YOK<br/>yalnızca takma kimlik ve tool özetleri"]
+        LLM["LLM sağlayıcısı<br/>yalnızca açık sunucu ayarıyla<br/>maskelenmiş ama sağlık içerebilen metin"]
         FDA["openFDA<br/>yalnızca ilaç etken madde adı"]
         PUSH["Web push servisi<br/>sağlık verisi YOK<br/>genel hatırlatma metni"]
     end

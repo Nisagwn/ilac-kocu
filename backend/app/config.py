@@ -110,6 +110,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     openrouter_api_key: str | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # Açık dağıtım onayı: yalnızca API anahtarı eklemek sağlık metninin API dışına çıkmasına yetmez.
+    # Onay ve gizlilik değerlendirmesinden sonra bilerek true yapılır; false iken koç kural tabanlı çalışır.
+    llm_processing_enabled: bool = False
     # Sağlık verisi: yalnızca istemleri saklamayan/eğitimde kullanmayan sağlayıcılara yönlendir ("allow" ile kapatılır)
     openrouter_data_collection: str = "deny"
     # "auto": anahtar varsa LLM, yoksa kural tabanlı; "claude": aynı (anahtar şart); "rule": daima kural tabanlı
@@ -155,7 +158,11 @@ class Settings(BaseSettings):
 
     @property
     def llm_enabled(self) -> bool:
-        return self.llm_backend is not None and self.coach_provider.lower() != "rule"
+        return (
+            self.llm_processing_enabled
+            and self.llm_backend is not None
+            and self.coach_provider.lower() != "rule"
+        )
 
 
 @lru_cache

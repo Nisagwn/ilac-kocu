@@ -94,7 +94,7 @@ Altyapı (yük dengeleme, Prometheus/Grafana/Jaeger, TLS): [`infra/README.md`](i
 
 Demo hesaplar (şifre `demo12345`): `hasta@demo.local`, `hekim@demo.local`, `yakin@demo.local`. Parolası bilinen bu hesaplar yalnızca `.env`'de `DEMO_MODE=true` iken oluşturulur ve oturum açabilir; varsayılan `false`'tur (kapalıyken giriş ekranında demo düğmeleri de görünmez).
 
-LLM sağlayıcısı **OpenRouter** (önerilen model `anthropic/claude-sonnet-5.5`, bkz. [kurulum A5](docs/M5/kurulum.md)) ya da doğrudan Anthropic API olabilir; `OPENROUTER_API_KEY` ve `ANTHROPIC_API_KEY` boşsa koç kural tabanlı yedek modda çalışır (guardrail'ler aynen geçerlidir).
+LLM sağlayıcısı **OpenRouter** (önerilen model `anthropic/claude-sonnet-5.5`, bkz. [kurulum A5](docs/M5/kurulum.md)) ya da doğrudan Anthropic API olabilir; `OPENROUTER_API_KEY` ve `ANTHROPIC_API_KEY` boşsa koç kural tabanlı yedek modda çalışır (guardrail'ler aynen geçerlidir). Anahtar tek başına yetmez: sağlık metni harici sağlayıcıya yalnızca `LLM_PROCESSING_ENABLED=true` bilerek ayarlandığında gider (varsayılan `false`); koç ekranı hastayı bu konuda bilgilendirir.
 Windows / macOS / Linux adım adım kurulum, Docker'sız geliştirme ve sorun giderme: **[`docs/M5/kurulum.md`](docs/M5/kurulum.md)**
 
 ## Mimari

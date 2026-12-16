@@ -14,7 +14,8 @@ from tests.test_coach_llm import add_plan
 
 
 def or_settings(**kw) -> Settings:
-    base = {"openrouter_api_key": "or-test", "anthropic_api_key": "", "coach_provider": "auto"}
+    base = {"openrouter_api_key": "or-test", "anthropic_api_key": "", "llm_processing_enabled": True,
+            "coach_provider": "auto"}
     return Settings(**{**base, **kw})
 
 
@@ -52,6 +53,12 @@ def test_backend_resolution_and_default_model():
     assert both.llm_backend == "anthropic" and both.model_name == "claude-opus-5-5"
     assert Settings(openrouter_api_key="", anthropic_api_key="").llm_enabled is False
     assert or_settings(coach_provider="rule").llm_enabled is False
+
+
+def test_llm_processing_requires_explicit_opt_in():
+    """API anahtarı tek başına sağlık metnini dışarı göndermeye yetmez; açık onay bayrağı gerekir."""
+    assert Settings(anthropic_api_key="sk-test").llm_enabled is False
+    assert Settings(anthropic_api_key="sk-test", llm_processing_enabled=True, coach_provider="auto").llm_enabled is True
 
 
 # ---------------- İstek çevirisi ----------------

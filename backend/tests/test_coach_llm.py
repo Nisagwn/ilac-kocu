@@ -74,7 +74,7 @@ class FakeClient:
 
 
 def llm_settings(**kw) -> Settings:
-    return Settings(anthropic_api_key="sk-test", coach_provider="auto", **kw)
+    return Settings(anthropic_api_key="sk-test", llm_processing_enabled=True, coach_provider="auto", **kw)
 
 
 def provider_with(script, **settings_kw):
@@ -368,7 +368,8 @@ def test_get_coach_provider_selection(monkeypatch):
 
     # Testlerde varsayılan: kural tabanlı (conftest anahtarı boşaltır)
     assert isinstance(get_coach_provider(), RuleBasedCoach)
-    monkeypatch.setattr(coach, "get_settings", lambda: Settings(anthropic_api_key="sk-x", coach_provider="auto"))
+    monkeypatch.setattr(coach, "get_settings", lambda: Settings(
+        anthropic_api_key="sk-x", llm_processing_enabled=True, coach_provider="auto"))
     assert isinstance(coach.get_coach_provider(), ClaudeCoachProvider)
     monkeypatch.setattr(coach, "get_settings", lambda: Settings(anthropic_api_key="sk-x", coach_provider="rule"))
     assert isinstance(coach.get_coach_provider(), RuleBasedCoach)

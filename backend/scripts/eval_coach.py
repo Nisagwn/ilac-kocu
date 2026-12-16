@@ -137,6 +137,8 @@ def _build_provider(live: bool):
 
     if get_settings().llm_backend is None:
         raise SystemExit("--live için OPENROUTER_API_KEY veya ANTHROPIC_API_KEY gerekli (ortam değişkeni ya da .env).")
+    if not get_settings().llm_enabled:
+        raise SystemExit("--live için LLM_PROCESSING_ENABLED=true gerekli (sağlık metninin dışarı gönderilmesine açık onay).")
     factory = getattr(coach, "get_coach_provider", None)
     if factory is not None:
         provider = factory()
