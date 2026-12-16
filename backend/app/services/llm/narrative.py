@@ -187,8 +187,11 @@ def _llm_narrative(db: Session, patient_id: int, facts: dict, client, settings: 
 
 
 def generate_narrative(db: Session, patient_id: int, facts: dict, client=None,
-                       settings: Settings | None = None, now: datetime | None = None) -> tuple[str | None, str | None]:
-    """(anlatı, kaynak) döndürür; kaynak 'llm' | 'template' | None (veri yok)."""
+                       settings: Settings | None = None, now: datetime | None = None,
+                       allow_llm: bool = True) -> tuple[str | None, str | None]:
+    """(anlatı, kaynak) döndürür; kaynak 'llm' | 'template' | None (veri yok).
+
+    allow_llm=False: önbellekte LLM anlatısı yoksa şablon döner, LLM çağrılmaz ve kota harcanmaz."""
     s = settings or get_settings()
     if not has_data(facts):
         return None, None
@@ -200,6 +203,8 @@ def generate_narrative(db: Session, patient_id: int, facts: dict, client=None,
 
     result: tuple[str | None, str | None] = (template_narrative(facts), "template")
     cacheable = True
+    if not allow_llm:
+        return result  # önbelleğe yazılmaz: hekim isteği LLM anlatısını üretebilsin
     if s.llm_enabled or client is not None:
         with observe_llm(PURPOSE, s.model_name) as obs:
             breaker = llm_breaker()
