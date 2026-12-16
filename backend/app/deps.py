@@ -15,7 +15,7 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -117,17 +117,36 @@ def record_patient_reads(db: Session, user: User, patient_ids: list[int]) -> Non
     """Toplu liste uçlarında döndürülen hastaların erişimini tek transaction ile kaydeder.
 
     Çağıran sorgu hasta erişim kapsamını (atanmış hekim/bağlı bakım veren) önceden filtrelemelidir;
-    burada da ikinci bir yetki kontrolü yapılır.
+    burada da ikinci bir yetki kontrolü yapılır. Hasta sayısından bağımsız sabit sayıda sorgu: yetki
+    kontrolü ve kayıtların yazımı toplu yapılır (liste uçlarında N+1 olmasın).
     """
     if user.role == Role.patient or not patient_ids:
         return
+    ctx = db.info.get(_AUDIT_CTX)
+    if ctx is None:  # HTTP isteği dışında (betik/test yardımcıları) kayıt yok
+        return
     unique_ids = set(patient_ids)
-    patients = db.scalars(select(Patient).where(Patient.id.in_(unique_ids))).all()
-    recorded = False
-    for patient in patients:
-        if can_read_patient(db, user, patient):
-            recorded = _record_access(db, user, patient, commit=False) or recorded
-    if recorded:
+    if user.role == Role.clinician:
+        if user.clinician is None:
+            return
+        allowed = set(db.scalars(select(Patient.id).where(
+            Patient.id.in_(unique_ids), Patient.clinician_id == user.clinician.id)))
+    elif user.role == Role.caregiver:
+        allowed = set(db.scalars(select(PatientCaregiver.patient_id).where(
+            PatientCaregiver.patient_id.in_(unique_ids), PatientCaregiver.caregiver_user_id == user.id)))
+    else:
+        return
+    action = "read" if ctx["method"] in ("GET", "HEAD") else "write"
+    rows = []
+    for pid in sorted(allowed):
+        key = (user.id, pid)
+        if key in ctx["seen"]:
+            continue
+        ctx["seen"].add(key)
+        rows.append({"actor_user_id": user.id, "actor_role": user.role.value, "patient_id": pid,
+                     "action": action, "path": ctx["path"]})
+    if rows:
+        db.execute(insert(AccessLog), rows)
         db.commit()
 
 

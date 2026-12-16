@@ -22,7 +22,7 @@ from app.models import (
     Severity,
     User,
 )
-from tests.conftest import engine, register
+from tests.conftest import engine, make_clinician
 
 # Kimlik doğrulama + erişim kaydı + liste sorguları için cömert ama hasta sayısından bağımsız üst sınır
 MAX_QUERIES = 12
@@ -80,7 +80,7 @@ def _count_list_queries(client, db, headers, path: str) -> tuple[int, list]:
 
 @pytest.mark.parametrize("path", ["/v1/patients", "/patients"])
 def test_clinician_patient_list_constant_query_count(client, db, path):
-    doc, headers = register(client, "dr.sayac@example.com", role="clinician")
+    doc, headers = make_clinician(client, db, "dr.sayac@example.com", "Dr. Sayaç")
     clinician_id = db.get(User, doc["id"]).clinician.id
 
     _add_patients(db, clinician_id, 2)

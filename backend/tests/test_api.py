@@ -7,7 +7,7 @@ from app.models import CoachMessage, MedicationSchedule
 from app.routers import drugs, medications
 from app.routers.doses import local_today
 from app.services import openfda
-from tests.conftest import register
+from tests.conftest import make_clinician, register
 
 METFORMIN = {"name": "Glifor", "active_ingredient": "metformin", "dose_text": "1000 mg",
              "schedules": [{"time_of_day": "08:00"}, {"time_of_day": "20:00"}]}
@@ -209,10 +209,10 @@ def test_clinician_access_flow(client, patient, clinician):
     assert summary["measurements"][0]["count"] == 1
 
 
-def test_other_clinician_cannot_access(client, patient, clinician):
+def test_other_clinician_cannot_access(client, db, patient, clinician):
     user, h = patient
     client.put("/patients/me/clinician", headers=h, json={"clinician_email": "dr.mehmet@example.com"})
-    _, h2 = register(client, "dr.baska@example.com", role="clinician")
+    _, h2 = make_clinician(client, db, "dr.baska@example.com", "Dr. Başka")
     assert client.get(f"/patients/{user['patient_id']}", headers=h2).status_code == 404
     assert client.get("/patients", headers=h2).json() == []
 
