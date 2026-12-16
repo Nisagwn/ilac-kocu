@@ -145,7 +145,7 @@ Bileşen ve koç isteği sıra diyagramı: [`docs/M1/05-mimari.md`](docs/M1/05-m
 
 ## ER diyagramı
 
-20 tablo; alan açıklamaları ve migration notları: [`docs/er-diyagrami.md`](docs/er-diyagrami.md)
+21 tablo; alan açıklamaları ve migration notları: [`docs/er-diyagrami.md`](docs/er-diyagrami.md)
 
 <details><summary>Diyagramı göster</summary>
 
@@ -189,6 +189,7 @@ erDiagram
         int user_id FK,UK
         string title
         string institution
+        bool is_verified "yönetici doğrulaması"
     }
     patient_caregivers {
         int patient_id PK,FK

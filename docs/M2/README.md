@@ -9,7 +9,7 @@
 | Spec maddesi | Durum | Kanıt (dosya yolu) |
 |---|---|---|
 | Şema (tablolar, ilişkiler, kısıtlar) | Tamam | `backend/app/models.py`, [veritabani-ve-migration.md](veritabani-ve-migration.md), [../er-diyagrami.md](../er-diyagrami.md) |
-| Migration (Alembic) | Tamam | `backend/alembic/versions/0001_initial_schema.py` (M2); `0002`, `0003_rag`, `0004_llm_usage` sonraki kilometre taşlarında eklendi |
+| Migration (Alembic) | Tamam | `backend/alembic/versions/0001_initial_schema.py` (M2); `0002`–`0013` sonraki kilometre taşlarında eklendi ([zincir](veritabani-ve-migration.md#3-migration-zinciri)) |
 | Migration CI'da doğrulanıyor | Tamam | `.github/workflows/ci.yml` (PostgreSQL + pgvector üzerinde `upgrade head` / `downgrade base` / `upgrade head`) |
 | İlaç CRUD (zamanlamalarla) | Tamam | `backend/app/routers/medications.py`, `backend/app/schemas.py` |
 | Doz CRUD (bugün, işaretle, geçmiş) | Tamam | `backend/app/routers/doses.py` |
@@ -55,7 +55,7 @@ pytest -q
 
 ## 3. Test sonuçları
 
-Güncel tam backend paketi: **395 test geçiyor** (`pytest -q`, `backend/tests/`). CI'da ayrıca lint (`ruff check app tests`), guardrail red-team seti ve PostgreSQL üzerinde migration turu çalışır.
+Tam backend paketi bu belge yazıldığında 395 testti; güncel sayı README → Testler bölümündedir (`pytest -q`, `backend/tests/`). CI'da ayrıca lint (`ruff check app tests scripts`), guardrail red-team seti ve PostgreSQL üzerinde migration turu çalışır.
 
 M2 döneminin API testleri (`backend/tests/test_api.py`), kapsam başlıklarıyla:
 

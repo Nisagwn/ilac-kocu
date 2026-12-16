@@ -1,7 +1,7 @@
 """Idempotency-Key kayıtları (idempotency_keys)
 
 Revision ID: 0008_idempotency
-Revises: 0006_security
+Revises: 0007_drug_catalog
 Create Date: 2026-10-17 12:00:00.000000
 """
 from typing import Sequence, Union

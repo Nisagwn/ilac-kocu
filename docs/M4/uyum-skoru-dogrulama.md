@@ -1,6 +1,6 @@
 # Uyum Skoru Doğrulaması (M4)
 
-Uyum skoru hekim panosundaki ve koçun hasta özetindeki temel sayıdır. Bu belge tanımı, kuralları, uç durumları ve doğrulama yöntemini anlatır. Kod: `backend/app/services/adherence.py`; testler: `backend/tests/test_adherence.py` (30 test).
+Uyum skoru hekim panosundaki ve koçun hasta özetindeki temel sayıdır. Bu belge tanımı, kuralları, uç durumları ve doğrulama yöntemini anlatır. Kod: `backend/app/services/adherence.py`; testler: `backend/tests/test_adherence.py` (30 test fonksiyonu, parametrelerle 45 durum).
 
 ## 1. Tanım
 

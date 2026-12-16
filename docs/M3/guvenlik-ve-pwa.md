@@ -67,7 +67,7 @@ Süresi dolmuş token'da sayfa açılır ama ilk API çağrısı 401 döner ve i
 ### 3.1 İçerik Güvenliği Politikası (CSP) — istek başına nonce
 
 CSP `frontend/src/middleware.ts` içinde **her sayfa isteğinde** kurulur (Docker'da önündeki nginx CSP eklemez,
-Next.js'inkini gizlemeden geçirir; bkz. `infra/README.md`). Middleware Web Crypto ile 128 bit rastgele bir nonce
+Next.js'inkini gizlemeden geçirir; bkz. `infra/nginx/snippets/security-headers.conf`). Middleware Web Crypto ile 128 bit rastgele bir nonce
 üretir (`crypto.getRandomValues`, Edge runtime uyumlu), bunu hem yanıtın `Content-Security-Policy` başlığına hem de
 istek başlıklarına (`Content-Security-Policy`, `x-nonce`) yazar. Next.js nonce'u istek başlığındaki CSP'den okuyup
 kendi `<script>` etiketlerine (RSC yükü `self.__next_f.push` dahil) ekler.
