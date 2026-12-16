@@ -36,8 +36,10 @@ Okuma erişimi: hasta için `patient.user_id == user.id`; hekim için `patient.c
 | `birth_year` | 1900..2026 | 422 |
 | `ScheduleIn.days_of_week` | `^[1-7]{1,7}$` (1=Pzt..7=Paz), tekrarlar ayıklanıp sıralanır | 422 |
 | `MedicationIn.name` | 1..120 karakter; `dose_text` en çok 120 | 422 |
-| `MeasurementIn.value` | 0 < değer < 1000 | 422 |
-| `MeasurementIn.value2` | 0 < değer < 300 | 422 |
+| `MeasurementIn.value` | kan şekeri 20..600 mg/dL; sistolik 50..300 mmHg | 422 |
+| `MeasurementIn.value2` | diyastolik 30..200 mmHg ve sistolikten küçük | 422 |
+| `MeasurementIn.measured_at` | en fazla 5 dk ileri, en çok 1 yıl geri | 422 |
+| Günlük not tarihi | bugünden ileri olamaz, en çok 1 yıl geri | 422 |
 | Tansiyon (`blood_pressure`) | `value2` (diyastolik) **zorunlu** | 422 |
 | Kan şekeri tipleri | `value2` **verilemez** | 422 |
 | `measurements?days=` | 1..365 | 422 |

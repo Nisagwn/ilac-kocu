@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
@@ -33,6 +33,8 @@ def save_note(day: date, data: NoteIn, db: DB, user: CurrentUser) -> NoteOut:
     patient = get_own_patient(db, user)
     if day > local_today():
         raise HTTPException(422, "Gelecek tarih için not eklenemez")
+    if day < local_today() - timedelta(days=365):
+        raise HTTPException(422, "En fazla 1 yıl öncesi için not eklenebilir")
 
     # Aynı gün için eşzamanlı iki yazmanın aynı kaydı oluşturmaya çalışmasını önler.
     db.execute(select(Patient.id).where(Patient.id == patient.id).with_for_update())

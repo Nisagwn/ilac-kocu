@@ -448,6 +448,30 @@ def test_measurement_in_future_rejected(client, patient):
                                              "measured_at": near}).status_code == 201
 
 
+@pytest.mark.parametrize("body", [
+    {"type": "glucose_fasting", "value": 0.01},
+    {"type": "glucose_postprandial", "value": 999},
+    {"type": "blood_pressure", "value": 999, "value2": 80},
+    {"type": "blood_pressure", "value": 120, "value2": 130},  # diyastolik > sistolik
+    {"type": "blood_pressure", "value": 120, "value2": 10},
+])
+def test_measurement_outside_physiological_range_rejected(client, patient, body):
+    user, h = patient
+    assert client.post(f"/patients/{user['patient_id']}/measurements", headers=h, json=body).status_code == 422
+
+
+def test_measurement_and_note_too_old_rejected(client, patient):
+    from datetime import UTC, date, datetime, timedelta
+
+    user, h = patient
+    old = (datetime.now(UTC) - timedelta(days=400)).isoformat()
+    r = client.post(f"/patients/{user['patient_id']}/measurements", headers=h,
+                    json={"type": "glucose_fasting", "value": 110, "measured_at": old})
+    assert r.status_code == 422
+    old_day = (date.today() - timedelta(days=400)).isoformat()
+    assert client.put(f"/v1/daily-notes/{old_day}", headers=h, json={"text": "eski"}).status_code == 422
+
+
 def test_birth_year_upper_bound_is_current_year(client, patient):
     from datetime import date
 

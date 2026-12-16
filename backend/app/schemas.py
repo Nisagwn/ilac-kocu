@@ -206,6 +206,14 @@ class AdherenceOut(BaseModel):
 
 
 # ---------- Measurements ----------
+# Fizyolojik olarak olası aralıklar (glukometre ölçüm aralığı ~20–600 mg/dL). Aralık dışı değerler hasta
+# kendi verisini bozsa da hekim eğrilerini, hedef oranlarını ve uyarıları anlamsızlaştırır.
+GLUCOSE_RANGE = (20, 600)
+SYSTOLIC_RANGE = (50, 300)
+DIASTOLIC_RANGE = (30, 200)
+MEASUREMENT_MAX_AGE = timedelta(days=365)
+
+
 class MeasurementIn(BaseModel):
     type: MeasurementType
     value: float = Field(gt=0, lt=1000)
@@ -222,6 +230,8 @@ class MeasurementIn(BaseModel):
         aware = value if value.tzinfo else value.replace(tzinfo=UTC)  # saat dilimsiz zaman UTC sayılır
         if aware > datetime.now(UTC) + timedelta(minutes=5):
             raise ValueError("Ölçüm zamanı gelecekte olamaz")
+        if aware < datetime.now(UTC) - MEASUREMENT_MAX_AGE:
+            raise ValueError("Ölçüm zamanı en fazla 1 yıl öncesi olabilir")
         return aware
 
     @model_validator(mode="after")
@@ -230,6 +240,17 @@ class MeasurementIn(BaseModel):
             raise ValueError("Tansiyon ölçümü için diyastolik değer (value2) gereklidir")
         if self.type != MeasurementType.blood_pressure and self.value2 is not None:
             raise ValueError("value2 yalnızca tansiyon ölçümünde kullanılır")
+        if self.type == MeasurementType.blood_pressure:
+            lo, hi = SYSTOLIC_RANGE
+            dlo, dhi = DIASTOLIC_RANGE
+            if not (lo <= self.value <= hi and dlo <= self.value2 <= dhi):
+                raise ValueError(f"Tansiyon {lo}–{hi} / {dlo}–{dhi} mmHg aralığında olmalı")
+            if self.value2 >= self.value:
+                raise ValueError("Diyastolik değer sistolikten küçük olmalı")
+        else:
+            lo, hi = GLUCOSE_RANGE
+            if not lo <= self.value <= hi:
+                raise ValueError(f"Kan şekeri {lo}–{hi} mg/dL aralığında olmalı")
         return self
 
 
