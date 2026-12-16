@@ -13,7 +13,7 @@ from app.models import Alert, CoachJob, CoachMessage, Patient, utcnow
 from app.redis_client import reset_redis
 from app.services import jobs
 from app.services.coach import CoachReply
-from tests.conftest import TestingSession, register
+from tests.conftest import TestingSession, backdate_schedules, register
 from tests.fake_redis import FakeRedis
 from tests.test_api import add_med
 
@@ -53,6 +53,7 @@ def test_dose_question_returns_done_immediately(client, db, patient):
 def test_normal_message_is_processed_inline_and_polled(client, db, patient):
     user, h = patient
     add_med(client, user["patient_id"], h)
+    backdate_schedules(db, user["patient_id"])
     r = post_job(client, h, "Bu hafta nasıl gidiyorum?")
     assert r.status_code == 202, r.text
     job_id = r.json()["job_id"]

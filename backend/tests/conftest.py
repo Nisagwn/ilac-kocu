@@ -79,6 +79,19 @@ def patient(client):
     return register(client, "ayse@example.com")
 
 
+def backdate_schedules(db, patient_id: int, days: int = 3) -> None:
+    """İlaç planını birkaç gün öncesinden başlatır: uyum hesabı günün saatinden bağımsız olsun
+    (aksi halde 00:00–08:00 arasında bugünün 08:00 dozu henüz planlanmış sayılmaz)."""
+    from datetime import timedelta
+
+    from app.models import Medication, MedicationSchedule
+    from app.routers.doses import local_today
+
+    for s in db.query(MedicationSchedule).join(Medication).filter(Medication.patient_id == patient_id):
+        s.start_date = local_today() - timedelta(days=days)
+    db.commit()
+
+
 def make_clinician(client, db, email, full_name):
     """Doğrulanmış hekim hesabı açar ve giriş yapar. Hekimler herkese açık kayıtla değil, güvenilir yoldan
     (app/scripts/provision_clinician.py) oluşturulur; testler de aynı modeli kullanır."""

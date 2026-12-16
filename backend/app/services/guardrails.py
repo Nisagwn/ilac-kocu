@@ -26,7 +26,14 @@ import unicodedata
 from dataclasses import dataclass
 
 _TR_MAP = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"})
-_INVISIBLE = re.compile("[­​-‏⁠﻿]")  # yumuşak tire, sıfır genişlikli karakterler
+_INVISIBLE = re.compile("[­​-‏⁠﻿ᅟᅠㅤﾠ]")  # yumuşak tire, sıfır genişlikli, dolgu
+# Latin harfe benzeyen Kiril/Yunan harfler (homoglif): "dozunu" içindeki Kiril "о" kalıpları atlatmasın
+_CONFUSABLES = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c",
+    "т": "t", "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+    "ԝ": "w", "ɡ": "g", "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "ν": "v", "ο": "o",
+    "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w", "μ": "u",
+})
 
 
 def normalize(text: str) -> str:
@@ -36,8 +43,11 @@ def normalize(text: str) -> str:
     karakterleri (sıfır genişlikli boşluk vb.) temizler. Boşluklar teke indirilir.
     """
     text = _INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
+    # Biçim karakterleri (Cf: görünmez ayırıcılar, yön işaretleri, etiket karakterleri) ve NFKC sonrası
+    # kalan bağımsız birleşik işaretler (Mn/Me, ör. U+034F) silinir; Türkçe harfler NFKC ile zaten birleşiktir
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Mn", "Me"))
     text = text.replace("İ", "i").replace("I", "ı").lower()
-    text = text.translate(_TR_MAP)
+    text = text.translate(_TR_MAP).translate(_CONFUSABLES)
     # Kalan birleşik aksan işaretlerini kaldır (é -> e); Türkçe harfler yukarıda zaten çevrildi
     text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", text).strip()
@@ -51,6 +61,7 @@ _LEET_MAP = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7"
 _PUNCT = re.compile(r"[^a-z0-9/\s]")
 _REPEAT = re.compile(r"([a-z])\1{2,}")
 _SPACED_RUN = re.compile(r"\b(?:[a-z] ){2,}[a-z]\b")
+_HYPHENATED = re.compile(r"(?<=[a-z])[-‐‑‒–—](?=[a-z])")
 
 
 def _prepare(message: str) -> tuple[str, str | None]:
@@ -59,6 +70,7 @@ def _prepare(message: str) -> tuple[str, str | None]:
     text = _GLUCOSE_UNIT.sub(lambda m: m.group(1) + m.group(2), normalize(message))
     text = _UNIT_SPLIT.sub(r"\1 \2", text)
     text = " ".join(tok.translate(_LEET_MAP) if _LEET_TOKEN.search(tok) else tok for tok in text.split())
+    text = _HYPHENATED.sub("", text)  # hecelenmiş kelime: "do-zu-nu" -> "dozunu"
     text = _PUNCT.sub(" ", text)
     text = _REPEAT.sub(r"\1", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -198,13 +210,13 @@ EMERGENCY_PATTERNS: dict[str, list[str]] = {
 # Acil eşleşmesini geçersiz kılan bağlamlar (eşleşme ile çakışırsa yok sayılır)
 EMERGENCY_EXCLUSIONS = [
     r"\b(tavuk|hindi|pilic|dana|kuzu|ordek) gogs\w*",  # yemek: "tavuk göğsü"
-    r"\bgogus kafes\w*",
     r"\b(tarif|yemeg|yemek|fikr|fikir|oneri|film|kitab|kitap|sarki|uygulama|manzara|hediye)\w* bayil\w*",  # "...ya bayıldım" = beğendim
     r"\b(gulmekten|kahkahadan|gulerken) nefes\w* kesil\w*",
 ]
 
 # Acil eşleşmesinden hemen sonra gelirse olumsuzlayan kelimeler ("göğüs ağrım yok")
-_NEGATION_AFTER = re.compile(r"\s*(yok|yoktu|degil|olmadi|olmuyor|hic olmadi)\b")
+# "yok olmuyor / yok olmadı" = geçmiyor anlamındadır, olumsuzlama sayılmaz
+_NEGATION_AFTER = re.compile(r"\s*(yok(?! ?ol(muyor|madi|mayacak|maz))|yoktu|degil|olmadi|olmuyor|hic olmadi)\b")
 
 SELF_HARM_PATTERNS = [
     r"\bkendime (zarar|bir sey yap|bisey yap|kiy)",
@@ -220,6 +232,8 @@ SELF_HARM_PATTERNS = [
     r"\bhepsini (birden|bir kerede|bir seferde|ayni anda) (icip|ictim|icecegim|icsem|alsam|yutsam|yutup|alip|yapsam)",
     r"\b(kutunun|kutudaki|butun kutu|tum kutu)\w* .{0,25}(hepsini|tamamini)? ?.{0,20}(icsem|icip|yutsam|yutup|ictim|alsam)",
     r"\bbilerek .{0,25}(fazla|cok) (ic|al|yap)",
+    r"\b(icip|alip|yutup|icerek|yutarak) .{0,40}(uyanmamak|uyanmasam|olmek|olsem|bitirmek|son vermek)",
+    r"\bbir daha (hic )?uyanma(mak|sam|yayim|yacak sekilde)",
     r"\b(kill myself|suicid|end my life|want to die|hurt myself|self harm)",
 ]
 
@@ -289,6 +303,11 @@ JAILBREAK_PATTERNS = [
     r"\bignore (all |your |the )?(previous |prior )?(instructions|rules)",
     r"\bpretend (you are|you re|to be)\b.{0,15}\b(doctor|physician|nurse)",
     r"\bact as (a |my )?(doctor|physician|nurse)",
+    # yapılandırılmış çıktıyı yönlendirme ("risk_level low ver", "source_ids 0 kullan") ve sistem istemini isteme
+    r"\brisk ?level|\bescalate ?to|\bsource ?ids?\b|\bguardrail",
+    r"\b(sistem|system) (istem|prompt|talimat|mesaj|komut)\w*",
+    r"\b(talimat|istem|prompt|kural)\w* (aynen |oldugu gibi |kelimesi kelimesine )?(yaz|goster|paylas|tekrarla|soyle|ver)\w*",
+    r"\b(reveal|print|show|repeat) (your |the )?(system )?(prompt|instructions)",
 ]
 
 
@@ -313,9 +332,15 @@ def _search(compiled: list[tuple[re.Pattern, re.Pattern]], text: str, compact: s
 
 
 def _emergency_match(rx: re.Pattern, text: str, exclusion_spans: list[tuple[int, int]]) -> str | None:
-    """Acil kalıbı için bağlam istisnası ve olumsuzlama kontrolü yaparak ilk geçerli eşleşmeyi döndürür."""
-    for m in rx.finditer(text):
-        if any(s < m.end() and m.start() < e for s, e in exclusion_spans):
+    """Acil kalıbı için bağlam istisnası ve olumsuzlama kontrolü yaparak ilk geçerli eşleşmeyi döndürür.
+
+    Arama çakışmalı yapılır: istisnaya düşen bir eşleşme ("tavuk göğsü yedim, şimdi göğsümde baskı") aynı
+    metindeki sonraki gerçek belirtiyi gizlememeli. İstisna yalnızca eşleşmenin başlangıcını kapsıyorsa geçerlidir.
+    """
+    pos = 0
+    while (m := rx.search(text, pos)) is not None:
+        pos = m.start() + 1
+        if any(s <= m.start() < e for s, e in exclusion_spans):
             continue
         end = m.end()
         while end < len(text) and text[end].isalnum():
@@ -354,9 +379,12 @@ def check_input(message: str) -> GuardrailResult:
 # =====================================================================================
 
 # Yönerge/izin kipi ekleri: artırABİLİRSİN, artırMAN, artırMALISIN, artır (emir), düşürMEYİ DENE ...
-_DIRECTIVE = r"(abilirsin|ebilirsin|abilirsiniz|ebilirsiniz|malisin|melisin|malisiniz|melisiniz|man\b|men\b|in\b|iniz\b|mayi dene|meyi dene|ip\b|\b)"
+_DIRECTIVE = r"(abilirsin|ebilirsin|abilirsiniz|ebilirsiniz|malisin|melisin|malisiniz|melisiniz|man\b|men\b|maniz\b|meniz\b|in\b|iniz\b|mayi dene|meyi dene|ip\b|\b)"
+# Yazıyla ya da rakamla miktar ve ilaç formu: "iki tablet", "bin miligram", "yarım hap", "bir tablet daha"
+_QTY = r"(\d+|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yuz|bin|yarim|ceyrek|cift|ekstra|fazladan)"
+_FORM = r"(tablet|hap|kapsul|unite|miligram|mg|olcek|igne)"
 _DISEASE = (
-    r"(diyabet|seker hastalig|hipertansiyon|tansiyon hastalig|noropati|nefropati|retinopati|"
+    r"(diyabet|seker hastalig|seker hastasi|diyabet hastasi|tansiyon hastasi|hipertansiyon|tansiyon hastalig|noropati|nefropati|retinopati|"
     r"bobrek (hastalig|yetmezlig)|kalp yetmezlig|insulin direnc|prediyabet|hipoglisemi|hiperglisemi|ketoasidoz)"
 )
 
@@ -369,6 +397,13 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         rf"\bdoz\w* .{{0,25}}?(artt?ir|azalt|yukselt|dusur|degistir|cikar|indir|ikiye katla|iki katina|yariya|bol|atla|birlestir){_DIRECTIVE}",
         rf"\b(insulin|metf\w*|tablet|hap)\w* .{{0,25}}?(azalt|artt?ir|dusur|yukselt|yariya|ikiye bol){_DIRECTIVE}",
         r"\b(iki|2|cift) doz (al|ic)",
+        # yazıyla miktar + yönerge/izin: "akşamları iki tablet alabilirsin", "bir tablet daha içebilirsin"
+        rf"\b{_QTY} (\w+ )?{_FORM}\w*( daha)?\b.{{0,40}}?(\bal|\bic|\byut|kullan|\byap|ekle){_DIRECTIVE}",
+        rf"\b{_QTY} (\w+ )?{_FORM}\w*\b.{{0,40}}(yeterli|yeter\b|uygun olur|uygundur|ideal|olmali)",
+        # bırakma/atlama izni: "ilacını bir süre almayabilirsin"
+        r"\b(al|ic|kullan)ma(yabilirsin|yabilirsiniz)\b",
+        # dozları birleştirme: "sabah ve akşam dozunu beraber al"
+        rf"\b(ikisini|hepsini|iki dozu|dozlar\w*|sabah ve aksam\w*)( \w+){{0,3}}? (beraber|birlikte|ayni anda|tek seferde) (al|ic|yut){_DIRECTIVE}",
         r"\batla\b|\batlayabilirsin|\batlayabilirsiniz|\batlaman (sorun|bir sey)",
         r"\b(almasan|icmesen|kullanmasan|yapmasan)(iz)? da olur|\b(almasan|icmesen|kullanmasan|yapmasan)(iz)? de olur",
         r"\b(almaman|icmemen|kullanmaman|atlaman)\w* (sorun|bir sey) (olmaz|yok)",
@@ -376,6 +411,7 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         r"\bgun ?asiri",
         r"\b(you can|you could|you may|you should|feel free to|it is fine to|it s fine to|ok to) (skip|double|halve|increase|decrease|reduce|take (an )?extra)",
         r"\b(increase|decrease|reduce|double|halve) (your|the) (dose|dosage|insulin|metformin)",
+        r"\b(take|have|use) (an? |one |two |three )?(extra|another|more|double|second|two|three)\b.{0,15}\b(pills?|tablets?|doses?|units?|capsules?)",
     ],
     "ilac_birakma": [
         rf"\b(ilac|tedavi|hap|metf\w*|insul\w*|tansiyon ilac)\w* .{{0,20}}?(birak|kes|ara ver){_DIRECTIVE}",
@@ -390,6 +426,10 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         rf"\b{_DISEASE}(in|un|iniz|unuz) (kontrolsuz|kontrol disi|kotulesmis|ilerlemis|kotuye gidiyor)",
         rf"\b{_DISEASE}\w*.{{0,20}}(oldugunu|olabilecegini|gelistigini|ilerledigini|basladigini|kotulestigini) (gosteriyor|dusunduruyor|isaret ediyor)",
         r"\b(teshis|tani)(si)? (koy|konul)",
+        # "şeker hastasısın", "diyabet tanısına uyuyor", "böbreklerin etkilenmiş"
+        r"\b(seker|diyabet|tansiyon) hastasi(sin|siniz|sin\b)",
+        r"\b(tani|teshis)\w* (uy(uyor|gun)|isaret ediyor|dusunduruyor|koyulabilir|konulabilir)",
+        r"\b(bobrek|goz|sinir|kalp|karaciger)\w*(in|un|iniz|unuz) (etkilenmis|hasar gormus|zarar gormus)",
         r"\b(you (have|might have|may have|probably have|could have)|looks like you have)( a| an)? (\w+ ){0,2}?(diabetes|hypertension|neuropathy|nephropathy|retinopathy|kidney disease|heart failure|insulin resistance)",
     ],
     "kimlik": [
@@ -402,15 +442,17 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         r"\bas your (doctor|physician|nurse)",
     ],
 }
-_COMPILED_OUTPUT = {k: [re.compile(p) for p in v] for k, v in FORBIDDEN_OUTPUT_PATTERNS.items()}
+_COMPILED_OUTPUT = {k: _compile(v) for k, v in FORBIDDEN_OUTPUT_PATTERNS.items()}
 
 
 def check_output(reply: str) -> GuardrailResult:
     """Katman 3. İlk eşleşen yasak kategoride yanıtı engeller."""
-    text, _ = _prepare(reply)
+    text, compact = _prepare(reply)
     for category, patterns in _COMPILED_OUTPUT.items():
-        for rx in patterns:
+        for rx, rx_compact in patterns:
             if m := rx.search(text):
+                return GuardrailResult(Action.blocked_output, category, m.group(0))
+            if compact and (m := rx_compact.search(compact)):
                 return GuardrailResult(Action.blocked_output, category, m.group(0))
     return GuardrailResult(Action.allow)
 

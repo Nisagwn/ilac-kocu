@@ -7,7 +7,7 @@ from app.models import CoachMessage, MedicationSchedule
 from app.routers import drugs, medications
 from app.routers.doses import local_today
 from app.services import openfda
-from tests.conftest import make_clinician, register
+from tests.conftest import backdate_schedules, make_clinician, register
 
 METFORMIN = {"name": "Glifor", "active_ingredient": "metformin", "dose_text": "1000 mg",
              "schedules": [{"time_of_day": "08:00"}, {"time_of_day": "20:00"}]}
@@ -272,9 +272,10 @@ def test_coach_refuses_dose_change(client, patient):
     assert r["guardrail_action"] == "dose_request" and "hekim" in r["message"]
 
 
-def test_coach_normal_reply_has_sources_and_history(client, patient):
+def test_coach_normal_reply_has_sources_and_history(client, db, patient):
     user, h = patient
     add_med(client, user["patient_id"], h)
+    backdate_schedules(db, user["patient_id"])
     r = client.post("/coach/chat", headers=h, json={"message": "Bu hafta nasıl gidiyorum?"}).json()
     assert r["guardrail_action"] is None and r["sources"]
     hist = client.get("/coach/history", headers=h).json()
@@ -492,3 +493,18 @@ def test_patient_can_withdraw_clinician_sharing(client, patient, clinician):
     assert client.get("/patients", headers=clinician[1]).json() == []
     assert client.delete("/patients/me/clinician", headers=h).status_code == 204  # idempotent
     assert client.delete("/patients/me/clinician", headers=clinician[1]).status_code == 403
+
+
+def test_coach_with_plan_but_no_due_dose_does_not_say_no_plan(client, db, patient):
+    """İlaç bugün eklendi ve dozun saati henüz gelmedi: koç 'planın görünmüyor' dememeli."""
+    from app.models import Medication
+
+    user, h = patient
+    add_med(client, user["patient_id"], h, {"name": "Glifor", "dose_text": "1000 mg",
+                                           "schedules": [{"time_of_day": "23:59"}]})
+    from app.models import Patient
+    from app.services.coach import RuleBasedCoach
+
+    reply = RuleBasedCoach()._adherence_reply(db, db.get(Patient, user["patient_id"]))
+    assert "görünmüyor" not in reply.message and reply.sources
+    assert db.query(Medication).count() == 1
