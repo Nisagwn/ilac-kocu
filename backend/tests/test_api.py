@@ -385,3 +385,22 @@ def test_openfda_endpoints_share_per_user_limit(client, patient, monkeypatch):
         assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 200
     assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 429
     assert client.post("/education/ingest-drug?name=Glifor", headers=h).status_code == 429
+
+
+@pytest.mark.parametrize("body", [
+    {**METFORMIN, "active_ingredient": "x" * 121},
+    {**METFORMIN, "notes": "x" * 1001},
+    {**METFORMIN, "schedules": [{"time_of_day": f"{h:02d}:00"} for h in range(13)]},
+])
+def test_medication_create_field_limits(client, patient, body):
+    user, h = patient
+    assert client.post(f"/patients/{user['patient_id']}/medications", json=body, headers=h).status_code == 422
+
+
+@pytest.mark.parametrize("patch", [{"name": ""}, {"name": "x" * 121}, {"dose_text": "x" * 121},
+                                   {"active_ingredient": "x" * 121}, {"notes": "x" * 1001}])
+def test_medication_update_field_limits(client, patient, patch):
+    user, h = patient
+    pid = user["patient_id"]
+    med = add_med(client, pid, h)
+    assert client.patch(f"/patients/{pid}/medications/{med['id']}", json=patch, headers=h).status_code == 422
