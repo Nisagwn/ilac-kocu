@@ -4,6 +4,7 @@ import {
   API_URL,
   clearAuthCookies,
   clientIpFrom,
+  crossSiteResponse,
   REFRESH_COOKIE,
   refreshTokens,
   setAuthCookies,
@@ -30,6 +31,8 @@ const FORWARD_RESPONSE_HEADERS = [
 // Backend 401 dönerse ve refresh çerezi varsa oturum bir kez yenilenir, yeni çerezler yanıta yazılır
 // ve özgün istek bir kez tekrarlanır (Idempotency-Key aynı kalır).
 async function forward(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  const blocked = crossSiteResponse(req); // CSRF: başka siteden gelen yazma isteği backend'e iletilmez
+  if (blocked) return blocked;
   const { path } = await params;
   const jar = await cookies();
   const token = jar.get(TOKEN_COOKIE)?.value;
