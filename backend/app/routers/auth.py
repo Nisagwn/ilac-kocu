@@ -22,7 +22,7 @@ from sqlalchemy import select, update
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, TokenPayload
-from app.models import Clinician, Patient, RefreshToken, Role, User
+from app.models import Patient, RefreshToken, Role, User
 from app.schemas import RegisterIn, UserOut
 from app.security import (
     create_access_token,
@@ -164,14 +164,12 @@ def register(data: RegisterIn, db: DB, request: Request):
     )
     db.add(user)
     db.flush()
+    # Hekim hesabı burada açılamaz (RegisterIn reddeder): yönetici app/scripts/provision_clinician.py ile açar
     if data.role == Role.patient:
         db.add(Patient(
             user_id=user.id, birth_year=data.birth_year, has_diabetes=data.has_diabetes,
             has_hypertension=data.has_hypertension, consent_at=datetime.now(UTC),
         ))
-    elif data.role == Role.clinician:
-        # NOT: Gerçek kullanımda hekim hesabı yönetici onayıyla açılmalı (M5 sınırlılıklar).
-        db.add(Clinician(user_id=user.id, title=data.title, institution=data.institution))
     db.commit()
     db.refresh(user)
     return to_user_out(user)
