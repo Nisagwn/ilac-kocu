@@ -79,7 +79,8 @@ Ayrıntı: [`frontend/README.md`](frontend/README.md)
 ## Hızlı başlangıç
 
 ```bash
-cp .env.example .env                          # JWT_SECRET'ı değiştirin; VAPID ve OPENROUTER_API_KEY isteğe bağlı
+cp .env.example .env                          # JWT_SECRET, POSTGRES_PASSWORD ve GRAFANA_ADMIN_PASSWORD üretin (aşağıdaki komut); VAPID ve OPENROUTER_API_KEY isteğe bağlı
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # her gizli değer için ayrı çalıştırın
 docker compose up --build                     # PostgreSQL + pgvector, Redis, nginx, API ×3 (kopya başına 1 CPU), web — migration otomatik
 docker compose exec api python -m app.seed    # sentetik demo verisi (.env'de DEMO_MODE=true iken)
 ```

@@ -99,7 +99,7 @@ iç ağ geçidi :8081 tarayıcıya açık olmadığından orada CSP yoktur. Ayr�
 | `http://localhost:8000/docs` (127.0.0.1) | İç API ağ geçidi: Swagger / OpenAPI, api×N | `API_GATEWAY_PORT` |
 | `127.0.0.1:5433` | PostgreSQL (yalnız yerel) | `DB_PORT` |
 | `http://localhost:9090` | Prometheus (`observability`) | `PROMETHEUS_PORT` |
-| `http://localhost:3001` | Grafana, admin/admin (`observability`) | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD` |
+| `http://localhost:3001` | Grafana, kullanıcı `admin`, parola kök `.env`'deki `GRAFANA_ADMIN_PASSWORD` (`observability`) | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD` |
 | `http://localhost:16686` | Jaeger arayüzü (`observability`) | `JAEGER_UI_PORT` |
 
 80 doluysa: `HTTP_PORT=8088 docker compose up -d`. Next.js geliştirme sunucusu (`npm run dev`) varsayılan

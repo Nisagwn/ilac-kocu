@@ -53,9 +53,9 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-### A3. `JWT_SECRET` üretin
+### A3. Gizli değerleri üretin
 
-En az 32 karakterlik rastgele bir değer üretip `.env` içindeki `JWT_SECRET=` satırına yazın.
+`.env` içindeki `JWT_SECRET=`, `POSTGRES_PASSWORD=` ve `GRAFANA_ADMIN_PASSWORD=` satırlarının her birine ayrı bir rastgele değer yazın (en az 32 karakter). Bu değerler boşsa `docker compose` başlamaz. Demo hesaplarını kullanmak için `DEMO_MODE=true` yapın.
 
 ```bash
 # macOS / Linux / Git Bash
@@ -192,7 +192,8 @@ python3.12 -m venv .venv
 source .venv/bin/activate            # Git Bash'te: source .venv/Scripts/activate
 pip install -r requirements-dev.txt
 
-export DATABASE_URL=postgresql+psycopg://ilac:ilac@localhost:5433/ilac_kocu
+export DATABASE_URL="postgresql+psycopg://ilac:${POSTGRES_PASSWORD}@localhost:5433/ilac_kocu"   # kök .env'deki parola
+export DEMO_MODE=true
 export JWT_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))")
 
 alembic upgrade head
@@ -208,7 +209,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 
-$env:DATABASE_URL = "postgresql+psycopg://ilac:ilac@localhost:5433/ilac_kocu"
+$env:DATABASE_URL = "postgresql+psycopg://ilac:<POSTGRES_PASSWORD>@localhost:5433/ilac_kocu"   # kök .env'deki parola
+$env:DEMO_MODE = "true"
 $env:JWT_SECRET  = python -c "import secrets; print(secrets.token_hex(32))"
 
 alembic upgrade head
