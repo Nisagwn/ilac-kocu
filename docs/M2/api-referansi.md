@@ -86,6 +86,7 @@ Rol sütunu: P = hasta, H = hekim, B = bakım veren, "Giriş" = giriş yapmış 
 | PATCH | `/patients/{patient_id}` | P (kendisi) | Doğum yılı, diyabet/hipertansiyon bayrakları | 403, 404, 422 | M2 |
 | GET | `/patients/{patient_id}/adherence?days=7` | Giriş | Uyum skoru (1..90 gün) | 404, 422 | M2 |
 | PUT | `/patients/me/clinician` | P | Takip edecek hekimi e-posta ile seçer | 404 hekim bulunamadı, 403 | M2 |
+| DELETE | `/patients/me/clinician` | P | Hekimle veri paylaşımını sonlandırır (onayın geri alınması); hekim artık hastayı göremez (404). İdempotent, 204 | 403 | M4 |
 | POST | `/patients/me/caregivers` | P | Bakım veren bağlar (e-posta); 204, tekrar eklemek zararsız | 404 hesap bulunamadı, 403 | M2 |
 | DELETE | `/patients/me/caregivers/{caregiver_user_id}` | P | Bakım veren bağını kaldırır; 204 | 403 | M2 |
 | GET | `/patients/{patient_id}/summary` | Giriş | Haftalık özet (eski yol, geriye uyumluluk için; yeni istemciler `/summaries/{id}`) | 404 | M3 |

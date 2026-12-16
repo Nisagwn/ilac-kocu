@@ -177,6 +177,16 @@ def assign_clinician(data: AssignClinicianIn, db: DB, user: Annotated[User, Depe
     return to_out(p)
 
 
+@router.delete("/me/clinician", status_code=status.HTTP_204_NO_CONTENT)
+def unassign_clinician(db: DB, user: Annotated[User, Depends(require_roles(Role.patient))]):
+    """Hasta hekimle veri paylaşımını sonlandırır (onayın geri alınması). Hekim bu andan sonra hastanın
+    verisine erişemez (404). Geçmiş erişim kayıtları KVKK hesap verebilirliği için korunur. İdempotent."""
+    p = get_own_patient(db, user)
+    if p.clinician_id is not None:
+        p.clinician_id = None
+        db.commit()
+
+
 @router.post("/me/caregivers", status_code=status.HTTP_204_NO_CONTENT)
 def add_caregiver(data: AddCaregiverIn, db: DB, user: Annotated[User, Depends(require_roles(Role.patient))]):
     p = get_own_patient(db, user)

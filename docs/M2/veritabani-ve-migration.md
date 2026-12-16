@@ -376,7 +376,7 @@ Durum ve tür alanları PostgreSQL enum tipidir (`values_callable` ile Python en
 Tüm olay zamanları `DateTime(timezone=True)` olup UTC üretilir (`utcnow()`). Buna karşılık `scheduled_date` (Date) ve `time_of_day` (Time) hastanın **yerel takvim günü / duvar saatidir**: "bugün" hesabı `settings.timezone` ile yapılır (`doses.local_today`). Böylece gece yarısına yakın bir doz yanlış güne düşmez.
 
 ### 4.5 `consent_at`
-Hasta kaydı veri işleme onayı olmadan açılmaz (`RegisterIn`: `consent=true` zorunlu, aksi 422). Onay anı `patients.consent_at`'e UTC olarak yazılır; onayın ispatı içindir ([../M1/03-veri-gizliligi.md](../M1/03-veri-gizliligi.md)). Hekim paylaşımı da hastanın açık eylemidir (`PUT /patients/me/clinician`).
+Hasta kaydı veri işleme onayı olmadan açılmaz (`RegisterIn`: `consent=true` zorunlu, aksi 422). Onay anı `patients.consent_at`'e UTC olarak yazılır; onayın ispatı içindir ([../M1/03-veri-gizliligi.md](../M1/03-veri-gizliligi.md)). Hekim paylaşımı da hastanın açık eylemidir (`PUT /patients/me/clinician`) ve hasta onu her an geri alabilir (`DELETE /patients/me/clinician`).
 
 ### 4.6 Silme davranışları (FK)
 - Kullanıcı silinirse profili, ilaçları, dozları, ölçümleri, mesajları, uyarıları CASCADE ile silinir (veri silme hakkı).
