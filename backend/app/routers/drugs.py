@@ -17,6 +17,12 @@ router = APIRouter(prefix="/drugs", tags=["drugs (openFDA)"])
 
 # Otomatik tamamlama (≈250 ms debounce) için yeterli, kötüye kullanımı sınırlayan kullanıcı başı sınır
 SEARCH_LIMIT_PER_MINUTE = 90
+# openFDA'ya (dış API, anahtar başına kota) giden uçlar için kullanıcı başı sınır; /education/ingest-drug ile ortak
+OPENFDA_LIMIT_PER_MINUTE = 30
+
+
+def check_openfda_limit(user_id: int) -> None:
+    check_rate_limit(f"openfda:user:{user_id}", OPENFDA_LIMIT_PER_MINUTE, 60)
 
 # REDIS_URL tanımlıysa Redis (24 saat TTL), değilse süreç içi önbellek. Testler `_cache.clear()` kullanır.
 _cache = openfda.label_cache
@@ -39,7 +45,9 @@ def _auto_ingest(db, data: dict) -> None:
 def drug_label(name: Annotated[str, Query(min_length=2, max_length=80)], user: CurrentUser, db: DB):
     """İlaç adından (TR ticari isim veya etken madde) openFDA etiket bilgisi: etken madde, endikasyon,
     uyarılar, etkileşimler. Yalnızca eğitim amaçlıdır. Etiket özeti ayrıca eğitim içeriğine (RAG) eklenir;
-    bakım veren (salt okunur rol) için bilgi döner ama ortak eğitim tablosuna yazılmaz."""
+    bakım veren (salt okunur rol) için bilgi döner ama ortak eğitim tablosuna yazılmaz.
+    Kullanıcı başına dakikada 30 istek (openFDA dış API)."""
+    check_openfda_limit(user.id)
     try:
         data = openfda.get_label_cached(name)
     except openfda.DrugLabelNotFound as e:

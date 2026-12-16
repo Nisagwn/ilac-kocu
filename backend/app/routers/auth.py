@@ -22,7 +22,7 @@ from sqlalchemy import select, update
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, TokenPayload
-from app.models import Clinician, Patient, RefreshToken, Role, User
+from app.models import Patient, RefreshToken, Role, User
 from app.schemas import RegisterIn, UserOut
 from app.security import (
     create_access_token,
@@ -129,6 +129,21 @@ def _revoke_all(db, user_id: int) -> None:
     )
 
 
+@lru_cache(maxsize=1)
+def _dummy_password_hash() -> str:
+    """Kayıtlı olmayan e-postada da parola doğrulaması aynı sürede yapılsın diye kullanılan sabit hash."""
+    return hash_password(new_refresh_token())
+
+
+def _account_blocked(user: User) -> bool:
+    """Doğrulanmamış hekim oturum açamaz (app/deps.py'deki istek denetimiyle aynı kural)."""
+    return user.role == Role.clinician and (user.clinician is None or not user.clinician.is_verified)
+
+
+def _unverified() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")
+
+
 def _invalid_refresh() -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, "Oturum yenilenemedi, lütfen tekrar giriş yapın")
 
@@ -149,14 +164,12 @@ def register(data: RegisterIn, db: DB, request: Request):
     )
     db.add(user)
     db.flush()
+    # Hekim hesabı burada açılamaz (RegisterIn reddeder): yönetici app/scripts/provision_clinician.py ile açar
     if data.role == Role.patient:
         db.add(Patient(
             user_id=user.id, birth_year=data.birth_year, has_diabetes=data.has_diabetes,
             has_hypertension=data.has_hypertension, consent_at=datetime.now(UTC),
         ))
-    elif data.role == Role.clinician:
-        # NOT: Gerçek kullanımda hekim hesabı yönetici onayıyla açılmalı (M5 sınırlılıklar).
-        db.add(Clinician(user_id=user.id, title=data.title, institution=data.institution))
     db.commit()
     db.refresh(user)
     return to_user_out(user)
@@ -170,8 +183,12 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request
     check_rate_limit(f"login:ip:{client_ip(request)}", s.login_ip_limit, s.login_ip_window_seconds)
     check_rate_limit(f"login:email:{email}", s.login_email_limit, s.login_email_window_seconds)
     user = db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(form.password, user.password_hash):
+    # Kullanıcı yoksa da bcrypt çalışır: yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
+    password_ok = verify_password(form.password, user.password_hash if user else _dummy_password_hash())
+    if user is None or not password_ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta veya şifre hatalı")
+    if _account_blocked(user):
+        raise _unverified()
     out, _ = _issue_pair(db, user)
     db.commit()
     return out
@@ -198,6 +215,10 @@ def refresh(data: RefreshIn, db: DB):
     user = db.get(User, rt.user_id)
     if user is None:
         raise _invalid_refresh()
+    if _account_blocked(user):  # doğrulaması kaldırılan hekimin oturumu yenilenmez
+        _revoke_all(db, user.id)
+        db.commit()
+        raise _unverified()
     out, new_rt = _issue_pair(db, user)
     rt.revoked_at = datetime.now(UTC)
     rt.replaced_by = new_rt.id

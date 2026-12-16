@@ -364,3 +364,78 @@ def test_coach_escalation_alert_not_repeated_within_24h(patient, db):
     alerts[0].acknowledged_at = datetime.now(UTC)  # hekim okudu -> yeni yönlendirme yeniden uyarı açar
     db.commit()
     assert run_provider_stage(db, pat, "c", AlwaysEscalate()).escalate_to_clinician is True
+
+
+def test_sync_coach_chat_rate_limited_but_emergency_passes(client, patient):
+    _, h = patient
+    for _ in range(10):
+        assert client.post("/coach/chat", headers=h, json={"message": "Bu hafta nasıl gidiyorum?"}).status_code == 200
+    r = client.post("/coach/chat", headers=h, json={"message": "Bu hafta nasıl gidiyorum?"})
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1
+    # Sınır aşılmışken bile acil belirtiye güvenlik yanıtı döner
+    r = client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"})
+    assert r.status_code == 200 and "112" in r.json()["message"]
+
+
+def test_openfda_endpoints_share_per_user_limit(client, patient, monkeypatch):
+    _, h = patient
+    drugs._cache.clear()
+    monkeypatch.setattr(openfda, "fetch_label", lambda name: {"resolved_generic": "metformin", "query": name})
+    for _ in range(drugs.OPENFDA_LIMIT_PER_MINUTE):
+        assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 200
+    assert client.get("/drugs/label?name=Glifor", headers=h).status_code == 429
+    assert client.post("/education/ingest-drug?name=Glifor", headers=h).status_code == 429
+
+
+@pytest.mark.parametrize("body", [
+    {**METFORMIN, "active_ingredient": "x" * 121},
+    {**METFORMIN, "notes": "x" * 1001},
+    {**METFORMIN, "schedules": [{"time_of_day": f"{h:02d}:00"} for h in range(13)]},
+])
+def test_medication_create_field_limits(client, patient, body):
+    user, h = patient
+    assert client.post(f"/patients/{user['patient_id']}/medications", json=body, headers=h).status_code == 422
+
+
+@pytest.mark.parametrize("patch", [{"name": ""}, {"name": "x" * 121}, {"dose_text": "x" * 121},
+                                   {"active_ingredient": "x" * 121}, {"notes": "x" * 1001}])
+def test_medication_update_field_limits(client, patient, patch):
+    user, h = patient
+    pid = user["patient_id"]
+    med = add_med(client, pid, h)
+    assert client.patch(f"/patients/{pid}/medications/{med['id']}", json=patch, headers=h).status_code == 422
+
+
+def test_measurement_in_future_rejected(client, patient):
+    from datetime import UTC, datetime, timedelta
+
+    user, h = patient
+    url = f"/patients/{user['patient_id']}/measurements"
+    future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    assert client.post(url, headers=h, json={"type": "glucose_fasting", "value": 110,
+                                             "measured_at": future}).status_code == 422
+    near = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()  # cihaz saati kayması payı
+    assert client.post(url, headers=h, json={"type": "glucose_fasting", "value": 110,
+                                             "measured_at": near}).status_code == 201
+
+
+def test_birth_year_upper_bound_is_current_year(client, patient):
+    from datetime import date
+
+    user, h = patient
+    url = f"/patients/{user['patient_id']}"
+    assert client.patch(url, headers=h, json={"birth_year": date.today().year}).status_code == 200
+    assert client.patch(url, headers=h, json={"birth_year": date.today().year + 1}).status_code == 422
+    assert client.patch(url, headers=h, json={"birth_year": 1899}).status_code == 422
+
+
+def test_patient_can_withdraw_clinician_sharing(client, patient, clinician):
+    user, h = patient
+    pid = user["patient_id"]
+    client.put("/patients/me/clinician", headers=h, json={"clinician_email": "dr.mehmet@example.com"})
+    assert client.get(f"/patients/{pid}", headers=clinician[1]).status_code == 200
+    assert client.delete("/patients/me/clinician", headers=h).status_code == 204
+    assert client.get(f"/patients/{pid}", headers=clinician[1]).status_code == 404
+    assert client.get("/patients", headers=clinician[1]).json() == []
+    assert client.delete("/patients/me/clinician", headers=h).status_code == 204  # idempotent
+    assert client.delete("/patients/me/clinician", headers=clinician[1]).status_code == 403

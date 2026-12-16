@@ -65,6 +65,14 @@ class Settings(BaseSettings):
     vapid_public_key: str | None = None
     vapid_private_key: str | None = None
     vapid_subject: str = "mailto:admin@example.com"
+    # Push aboneliği endpoint'i yalnızca bu tarayıcı push servislerine (ya da alt alan adlarına) işaret edebilir.
+    # Sunucu bildirimi endpoint'e kendisi POST eder: serbest URL iç ağa istek yaptırmaya (SSRF) açık olurdu.
+    push_allowed_hosts: list[str] = [
+        "fcm.googleapis.com",  # Chrome, Edge, Android
+        "push.services.mozilla.com",  # Firefox (updates.push.services.mozilla.com)
+        "push.apple.com",  # Safari (web.push.apple.com)
+        "notify.windows.com",  # eski Edge / Windows (*.notify.windows.com)
+    ]
     reminders_enabled: bool = True  # doz hatırlatma zamanlayıcısı (VAPID anahtarları da gerekir)
     # Zamanlayıcı normalde kuyruk işçisinde (python -m app.worker) çalışır; tek süreçli geliştirme için True
     run_scheduler_in_api: bool = False

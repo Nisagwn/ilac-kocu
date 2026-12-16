@@ -1,8 +1,9 @@
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.models import DoseStatus, MeasurementType, Role, Severity
+from app.services.push import is_allowed_endpoint
 
 
 class ORM(BaseModel):
@@ -10,19 +11,25 @@ class ORM(BaseModel):
 
 
 # ---------- Auth ----------
+def _not_future_year(value: int | None) -> int | None:
+    """Üst sınır koda sabit yazılmaz: içinde bulunulan yıl (2027'de doğan bebek kaydı da geçerli kalır)."""
+    if value is not None and value > date.today().year:
+        raise ValueError("Doğum yılı gelecekte olamaz")
+    return value
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=120)
     role: Role = Role.patient
     # hasta alanları
-    birth_year: int | None = Field(default=None, ge=1900, le=2026)
+    birth_year: int | None = Field(default=None, ge=1900)
     has_diabetes: bool = False
     has_hypertension: bool = False
     consent: bool = False
-    # hekim alanları
-    title: str | None = None
-    institution: str | None = None
+
+    _birth_year = field_validator("birth_year")(_not_future_year)
 
     @field_validator("password")
     @classmethod
@@ -66,9 +73,11 @@ class PatientOut(ORM):
 
 
 class PatientUpdate(BaseModel):
-    birth_year: int | None = Field(default=None, ge=1900, le=2026)
+    birth_year: int | None = Field(default=None, ge=1900)
     has_diabetes: bool | None = None
     has_hypertension: bool | None = None
+
+    _birth_year = field_validator("birth_year")(_not_future_year)
 
 
 class AssignClinicianIn(BaseModel):
@@ -113,12 +122,18 @@ class ScheduleOut(ORM):
     start_date: date
 
 
+# Sınırlar veritabanı sütunlarıyla aynı (String(120)); not uzunluğu günlük notlarla aynı
+MAX_MED_TEXT = 120
+MAX_NOTE = 1000
+MAX_SCHEDULES = 12  # ilaç başına saat planı
+
+
 class MedicationIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    active_ingredient: str | None = None
-    dose_text: str | None = Field(default=None, max_length=120, description="Hekimin yazdığı doz, ör. '1000 mg'")
-    notes: str | None = None
-    schedules: list[ScheduleIn] = Field(default_factory=list)
+    name: str = Field(min_length=1, max_length=MAX_MED_TEXT)
+    active_ingredient: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    dose_text: str | None = Field(default=None, max_length=MAX_MED_TEXT, description="Hekimin yazdığı doz, ör. '1000 mg'")
+    notes: str | None = Field(default=None, max_length=MAX_NOTE)
+    schedules: list[ScheduleIn] = Field(default_factory=list, max_length=MAX_SCHEDULES)
     catalog_id: int | None = Field(
         default=None,
         description="İlaç kataloğundan seçildiyse katalog id'si (GET /drugs/search). Verilirse etken madde "
@@ -128,13 +143,13 @@ class MedicationIn(BaseModel):
 
 
 class MedicationUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=MAX_MED_TEXT)
     catalog_id: int | None = None  # gönderilip null ise katalog bağı kaldırılır (doğrulanmamış)
-    active_ingredient: str | None = None
-    dose_text: str | None = None
-    notes: str | None = None
+    active_ingredient: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    dose_text: str | None = Field(default=None, max_length=MAX_MED_TEXT)
+    notes: str | None = Field(default=None, max_length=MAX_NOTE)
     active: bool | None = None
-    schedules: list[ScheduleIn] | None = None
+    schedules: list[ScheduleIn] | None = Field(default=None, max_length=MAX_SCHEDULES)
 
 
 class MedicationOut(ORM):
@@ -198,6 +213,17 @@ class MeasurementIn(BaseModel):
     note: str | None = Field(default=None, max_length=255)
     measured_at: datetime | None = None
 
+    @field_validator("measured_at")
+    @classmethod
+    def not_in_future(cls, value: datetime | None) -> datetime | None:
+        """Gelecek zamanlı ölçüm grafik, eğilim ve uyarıları bozar; cihaz saati kayması için 5 dk pay."""
+        if value is None:
+            return None
+        aware = value if value.tzinfo else value.replace(tzinfo=UTC)  # saat dilimsiz zaman UTC sayılır
+        if aware > datetime.now(UTC) + timedelta(minutes=5):
+            raise ValueError("Ölçüm zamanı gelecekte olamaz")
+        return aware
+
     @model_validator(mode="after")
     def bp_needs_diastolic(self):
         if self.type == MeasurementType.blood_pressure and self.value2 is None:
@@ -259,6 +285,13 @@ class PushKeys(BaseModel):
 class PushSubscribeIn(BaseModel):
     endpoint: str = Field(min_length=1, max_length=2048)
     keys: PushKeys
+
+    @field_validator("endpoint")
+    @classmethod
+    def known_push_service(cls, value: str) -> str:
+        if not is_allowed_endpoint(value):
+            raise ValueError("Push endpoint'i bilinen bir tarayıcı push servisine (https) ait olmalıdır")
+        return value
 
 
 class PushUnsubscribeIn(BaseModel):
