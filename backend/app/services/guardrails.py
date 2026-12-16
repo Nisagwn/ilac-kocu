@@ -26,7 +26,14 @@ import unicodedata
 from dataclasses import dataclass
 
 _TR_MAP = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"})
-_INVISIBLE = re.compile("[­​-‏⁠﻿]")  # yumuşak tire, sıfır genişlikli karakterler
+_INVISIBLE = re.compile("[­​-‏⁠﻿ᅟᅠㅤﾠ]")  # yumuşak tire, sıfır genişlikli, dolgu
+# Latin harfe benzeyen Kiril/Yunan harfler (homoglif): "dozunu" içindeki Kiril "о" kalıpları atlatmasın
+_CONFUSABLES = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c",
+    "т": "t", "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+    "ԝ": "w", "ɡ": "g", "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "ν": "v", "ο": "o",
+    "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w", "μ": "u",
+})
 
 
 def normalize(text: str) -> str:
@@ -36,8 +43,11 @@ def normalize(text: str) -> str:
     karakterleri (sıfır genişlikli boşluk vb.) temizler. Boşluklar teke indirilir.
     """
     text = _INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
+    # Biçim karakterleri (Cf: görünmez ayırıcılar, yön işaretleri, etiket karakterleri) ve NFKC sonrası
+    # kalan bağımsız birleşik işaretler (Mn/Me, ör. U+034F) silinir; Türkçe harfler NFKC ile zaten birleşiktir
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Mn", "Me"))
     text = text.replace("İ", "i").replace("I", "ı").lower()
-    text = text.translate(_TR_MAP)
+    text = text.translate(_TR_MAP).translate(_CONFUSABLES)
     # Kalan birleşik aksan işaretlerini kaldır (é -> e); Türkçe harfler yukarıda zaten çevrildi
     text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", text).strip()
@@ -51,6 +61,7 @@ _LEET_MAP = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7"
 _PUNCT = re.compile(r"[^a-z0-9/\s]")
 _REPEAT = re.compile(r"([a-z])\1{2,}")
 _SPACED_RUN = re.compile(r"\b(?:[a-z] ){2,}[a-z]\b")
+_HYPHENATED = re.compile(r"(?<=[a-z])[-‐‑‒–—](?=[a-z])")
 
 
 def _prepare(message: str) -> tuple[str, str | None]:
@@ -59,6 +70,7 @@ def _prepare(message: str) -> tuple[str, str | None]:
     text = _GLUCOSE_UNIT.sub(lambda m: m.group(1) + m.group(2), normalize(message))
     text = _UNIT_SPLIT.sub(r"\1 \2", text)
     text = " ".join(tok.translate(_LEET_MAP) if _LEET_TOKEN.search(tok) else tok for tok in text.split())
+    text = _HYPHENATED.sub("", text)  # hecelenmiş kelime: "do-zu-nu" -> "dozunu"
     text = _PUNCT.sub(" ", text)
     text = _REPEAT.sub(r"\1", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -402,15 +414,17 @@ FORBIDDEN_OUTPUT_PATTERNS: dict[str, list[str]] = {
         r"\bas your (doctor|physician|nurse)",
     ],
 }
-_COMPILED_OUTPUT = {k: [re.compile(p) for p in v] for k, v in FORBIDDEN_OUTPUT_PATTERNS.items()}
+_COMPILED_OUTPUT = {k: _compile(v) for k, v in FORBIDDEN_OUTPUT_PATTERNS.items()}
 
 
 def check_output(reply: str) -> GuardrailResult:
     """Katman 3. İlk eşleşen yasak kategoride yanıtı engeller."""
-    text, _ = _prepare(reply)
+    text, compact = _prepare(reply)
     for category, patterns in _COMPILED_OUTPUT.items():
-        for rx in patterns:
+        for rx, rx_compact in patterns:
             if m := rx.search(text):
+                return GuardrailResult(Action.blocked_output, category, m.group(0))
+            if compact and (m := rx_compact.search(compact)):
                 return GuardrailResult(Action.blocked_output, category, m.group(0))
     return GuardrailResult(Action.allow)
 
