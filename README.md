@@ -445,10 +445,11 @@ Sağlık verisi KVKK kapsamında özel nitelikli kişisel veridir; yaklaşım "p
 | Veri minimizasyonu | TC no, adres, telefon toplanmaz; doğum tarihi yerine doğum yılı |
 | LLM | Bilinen kimlik kalıpları maskelenir; bu tam anonimleştirme garantisi değildir. Tool'lara hasta kimliğini sunucu bağlar |
 | Oturum | JWT yalnızca Next.js sunucusunda **httpOnly**, `SameSite=Lax` (üretimde `Secure`) çerezde; tarayıcı JS'i token'ı hiç görmez, tüm çağrılar aynı kökenli `/api/proxy` üzerinden |
-| CSRF | `/api/proxy` ve `/api/auth/*` durum değiştiren isteklerde `Origin` / `Sec-Fetch-Site` başka siteyi gösteriyorsa 403 (`frontend/src/lib/server.ts` `crossSiteResponse`); giriş çerez gerektirmediği için login CSRF'e karşı da korur |
+| CSRF | `/api/proxy` ve `/api/auth/*` durum değiştiren isteklerde `Origin` / `Sec-Fetch-Site` başka siteyi gösteriyorsa 403 (`frontend/src/lib/server.ts` `crossSiteResponse`); giriş çerez gerektirmediği için login CSRF'e karşı da korur. `/api/proxy` yan etkili okuma uçları nedeniyle başka siteden gelen GET'i de reddeder ve `.`/`..` yol segmentlerini kabul etmez |
 | Cihaz | Service worker `/api/*` yanıtlarını ve kişiye özel sayfaları **önbelleğe almaz** |
 | Erişim kaydı | Hekim/yakının her hasta verisi okuması `access_logs`'a yazılır (sağlık değeri olmadan); hasta kendi erişim geçmişini görür |
-| Kötüye kullanım | Giriş, kayıt ve koç uç noktalarında istek sınırı (Redis); 15 dk erişim + döndürmeli yenileme token'ı, çıkışta iptal |
+| Kötüye kullanım | Giriş, kayıt, koç ve e-postayla hekim/bakım veren arama uçlarında istek sınırı (Redis); 15 dk erişim + döndürmeli yenileme token'ı, çıkışta iptal. Açık kritik uyarı varken yinelenen acil mesaj yeni uyarı açmaz (hasta 112 yanıtını yine alır); kullanıcı başına en çok 10 push aboneliği, başkasının aboneliği devralınamaz |
+| Demo hesapları | Parolası bilinen `@demo.local` hesapları yalnızca `DEMO_MODE=true` iken açılır; varsayılan kapalı. PostgreSQL ve Grafana parolaları `.env`'de zorunlu |
 | XSS / CSP | İstek başına nonce'lu CSP (`frontend/src/middleware.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`, satır içi betik yasak; `object-src 'none'`, `frame-ancestors 'none'`. Diğer güvenlik başlıkları (X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, TLS'te HSTS) nginx'te |
 | Diğer | bcrypt şifre hash'i, güvenlik başlıkları, sırlar yalnızca `.env`'de, guardrail olayları içerik olmadan loglanır, yalnızca sentetik veri |
 
@@ -518,6 +519,7 @@ Tam liste: [final rapor §12](docs/M5/final-rapor.md#12-sınırlılıklar).
 - **Eşik değerleri** genel kabul gören değerlerdir; danışman hekim onayı ve hasta bazlı hedefler gerekir.
 - **Hekim hesabı** herkese açık kayda kapalıdır. Yetkili yönetici, hekim kimliğini bağımsız kanaldan doğruladıktan sonra `cd backend && python -m app.scripts.provision_clinician` komutuyla hesabı oluşturmalıdır; otomatik sicil doğrulaması yoktur.
 - **LLM gizliliği:** İstek ve konuşma geçmişindeki e-posta, telefon ve 11 haneli T.C. kimlik no kalıpları ile kayıtlı hastanın tam adı/e-postası maskelenir. Serbest metindeki diğer kişisel bilgiler (ör. adres, üçüncü kişilerin adı) kalabilir; sağlayıcıya giden metin tam anonim değildir. Hastalar sohbet alanındaki bilgilendirmeyi görür.
+- **Çıkış iptali Redis'e bağlıdır:** çıkış anında Redis erişilemezse erişim token'ının iptali yalnızca isteği işleyen API kopyasında tutulur; diğer kopyalarda token en çok 15 dk (kalan ömrü) geçerli kalabilir. Redis okunamadığında istekleri reddetmek kesinti boyunca tüm oturumları düşüreceği için bu risk bilerek kabul edildi.
 - **Zamanlayıcı tek liderde** (APScheduler ayrı `worker` servisinde; birden çok worker kopyasında PostgreSQL advisory lock ile yalnızca lider çalıştırır, `app/services/leader.py`). Sunucu kapalıyken kaçan hatırlatmalar sonradan gönderilmez.
 - **iOS'ta web push** yalnızca 16.4+ ve ana ekrana eklenmiş uygulamada çalışır.
 - **Koç yanıt kalitesi** insan/klinisyen değerlendirmesiyle ölçülmedi; `python -m scripts.eval_coach --live` (`backend/scripts/eval_coach.py`) 232 senaryoyu gerçek Claude'a karşı koşabilir (gelecek çalışma).
