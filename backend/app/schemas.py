@@ -11,19 +11,28 @@ class ORM(BaseModel):
 
 
 # ---------- Auth ----------
+def _not_future_year(value: int | None) -> int | None:
+    """Üst sınır koda sabit yazılmaz: içinde bulunulan yıl (2027'de doğan bebek kaydı da geçerli kalır)."""
+    if value is not None and value > date.today().year:
+        raise ValueError("Doğum yılı gelecekte olamaz")
+    return value
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=120)
     role: Role = Role.patient
     # hasta alanları
-    birth_year: int | None = Field(default=None, ge=1900, le=2026)
+    birth_year: int | None = Field(default=None, ge=1900)
     has_diabetes: bool = False
     has_hypertension: bool = False
     consent: bool = False
     # hekim alanları
     title: str | None = None
     institution: str | None = None
+
+    _birth_year = field_validator("birth_year")(_not_future_year)
 
     @field_validator("password")
     @classmethod
@@ -67,9 +76,11 @@ class PatientOut(ORM):
 
 
 class PatientUpdate(BaseModel):
-    birth_year: int | None = Field(default=None, ge=1900, le=2026)
+    birth_year: int | None = Field(default=None, ge=1900)
     has_diabetes: bool | None = None
     has_hypertension: bool | None = None
+
+    _birth_year = field_validator("birth_year")(_not_future_year)
 
 
 class AssignClinicianIn(BaseModel):
