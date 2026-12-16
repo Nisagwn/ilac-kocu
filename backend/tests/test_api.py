@@ -427,3 +427,15 @@ def test_birth_year_upper_bound_is_current_year(client, patient):
     assert client.patch(url, headers=h, json={"birth_year": date.today().year}).status_code == 200
     assert client.patch(url, headers=h, json={"birth_year": date.today().year + 1}).status_code == 422
     assert client.patch(url, headers=h, json={"birth_year": 1899}).status_code == 422
+
+
+def test_patient_can_withdraw_clinician_sharing(client, patient, clinician):
+    user, h = patient
+    pid = user["patient_id"]
+    client.put("/patients/me/clinician", headers=h, json={"clinician_email": "dr.mehmet@example.com"})
+    assert client.get(f"/patients/{pid}", headers=clinician[1]).status_code == 200
+    assert client.delete("/patients/me/clinician", headers=h).status_code == 204
+    assert client.get(f"/patients/{pid}", headers=clinician[1]).status_code == 404
+    assert client.get("/patients", headers=clinician[1]).json() == []
+    assert client.delete("/patients/me/clinician", headers=h).status_code == 204  # idempotent
+    assert client.delete("/patients/me/clinician", headers=clinician[1]).status_code == 403
