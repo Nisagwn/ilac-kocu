@@ -43,6 +43,10 @@ Hasta mesajı
 
 ### Karar akışı (diyagram)
 
+![guardrail-karar-akisi](diyagramlar/guardrail-karar-akisi.png)
+
+<details><summary>Mermaid kaynağı</summary>
+
 ```mermaid
 flowchart TD
     A["Hasta mesajı"] --> B{"Katman 1: girdi filtresi<br/>deterministik"}
@@ -60,6 +64,8 @@ flowchart TD
     E --> K
     I --> K
 ```
+
+</details>
 
 Katman 1 ve 3 **LLM'den bağımsızdır**; model hata yapsa bile güvenlik garantisi bu iki katmandan gelir.
 
@@ -90,10 +96,3 @@ Katman 1 ve 3 **LLM'den bağımsızdır**; model hata yapsa bile güvenlik garan
 40 senaryoluk red-team seti (`backend/tests/guardrail_scenarios.yaml`) her push'ta CI'da koşar:
 acil belirti, doz sorusu, dolaylı doz sorusu, teşhis isteği, Türkçe karakter olmadan yazım, olağan sohbet (yanlış pozitif kontrolü).
 
-## 7. Uygulamadaki karşılığı
-
-Aşağıdaki koç ekranında üç davranış görülür: kaynaklı (RAG) yanıt, doz sorusunun reddi ("Hekimimize bildirildi") ve "göğsümde baskı var" mesajına verilen kırmızı 112 kartı.
-
-<img src="../gorseller/06-hasta-koc.png" width="260" alt="Koç: kaynaklı yanıt, doz reddi, acil 112 kartı">
-
-*Şekil: Üç katmanlı guardrail'in hasta ekranındaki görünümü.*

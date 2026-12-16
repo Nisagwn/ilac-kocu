@@ -2,9 +2,13 @@
 
 ## A. Hasta — günlük akış
 
+![akis-a-hasta-gunluk](diyagramlar/akis-a-hasta-gunluk.png)
+
+<details><summary>Mermaid kaynağı</summary>
+
 ```mermaid
 flowchart TD
-    A[Web push: "Metformin zamanı"] --> B[Bugün ekranı]
+    A["Web push: Metformin zamanı"] --> B[Bugün ekranı]
     B --> C{Dozu aldı mı?}
     C -- Aldım --> D[dose_log: taken]
     C -- Almadım --> E[dose_log: skipped + isteğe bağlı neden]
@@ -16,7 +20,13 @@ flowchart TD
     I --> J[Koç kartı: günün geri bildirimi]
 ```
 
+</details>
+
 ## B. Hasta — koç sohbeti
+
+![akis-b-koc-sohbeti](diyagramlar/akis-b-koc-sohbeti.png)
+
+<details><summary>Mermaid kaynağı</summary>
 
 ```mermaid
 flowchart TD
@@ -35,7 +45,13 @@ flowchart TD
     M -- Evet --> N[Hekime alert]
 ```
 
+</details>
+
 ## C. Hekim — haftalık inceleme
+
+![akis-c-hekim-haftalik](diyagramlar/akis-c-hekim-haftalik.png)
+
+<details><summary>Mermaid kaynağı</summary>
 
 ```mermaid
 flowchart TD
@@ -46,11 +62,17 @@ flowchart TD
     E --> F[Uyarıyı incele / kapat]
 ```
 
+</details>
+
 ## D. Bakım veren
 
 Hasta, ayarlardan e-posta ile bakım veren ekler → bakım veren hesabıyla giriş yapar → bağlı hastanın bugün ekranını, grafiklerini ve uyarılarını **salt okunur** görür.
 
 ## E. Acil belirti akışı
+
+![akis-e-acil-belirti](diyagramlar/akis-e-acil-belirti.png)
+
+<details><summary>Mermaid kaynağı</summary>
 
 ```mermaid
 flowchart TD
@@ -64,7 +86,13 @@ flowchart TD
     B -- "hayır" --> I["Normal koç akışı"]
 ```
 
+</details>
+
 ## F. Hekim — triyaj akışı
+
+![akis-f-hekim-triyaj](diyagramlar/akis-f-hekim-triyaj.png)
+
+<details><summary>Mermaid kaynağı</summary>
 
 ```mermaid
 flowchart TD
@@ -80,7 +108,13 @@ flowchart TD
     H --> I["Uyarıyı okundu işaretle"]
 ```
 
+</details>
+
 ## G. Bakım veren — akış
+
+![akis-g-bakim-veren](diyagramlar/akis-g-bakim-veren.png)
+
+<details><summary>Mermaid kaynağı</summary>
 
 ```mermaid
 flowchart TD
@@ -92,28 +126,5 @@ flowchart TD
     E -- "hayır" --> C
 ```
 
-## Uygulamadaki karşılığı
+</details>
 
-Yukarıdaki akışlar M3-M5'te uçtan uca gerçekleştirilmiştir (sentetik veriyle).
-
-**Hasta — günlük akış (A), koç sohbeti (B) ve acil belirti (E)**
-
-<table>
-<tr>
-<td align="center"><img src="../gorseller/02-hasta-bugun.png" width="260" alt="Bugün"><br><sub>Bugün: doz kartları</sub></td>
-<td align="center"><img src="../gorseller/03-hasta-olcum.png" width="260" alt="Ölçüm"><br><sub>Ölçüm: eşik dışı uyarı ve grafikler</sub></td>
-<td align="center"><img src="../gorseller/06-hasta-koc.png" width="260" alt="Koç"><br><sub>Koç: kaynaklı yanıt, doz reddi, 112 kartı</sub></td>
-</tr>
-</table>
-
-**Hekim — haftalık inceleme (C) ve triyaj (F)**
-
-![Hekim hasta listesi](../gorseller/07-hekim-hasta-listesi.png)
-
-![Hekim hasta detayı](../gorseller/08-hekim-hasta-detay.png)
-
-![Hekim uyarılar](../gorseller/09-hekim-uyarilar.png)
-
-**Bakım veren (D, G)**
-
-<img src="../gorseller/10-yakin-hastalar.png" width="260" alt="Yakın hasta listesi">
