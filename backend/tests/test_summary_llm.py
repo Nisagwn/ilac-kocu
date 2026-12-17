@@ -142,5 +142,13 @@ def test_summary_endpoint_uses_narrative_client_dependency(client, db, patient):
     seed_week(db, pid)
     fake = FakeClient([response([text("Hasta akşam dozlarını kaçırmış.")])])
     app.dependency_overrides[get_narrative_client] = lambda: fake
-    body = client.get(f"/summaries/{pid}", headers=h).json()
+    # Hasta (ve bakım veren) anlık istekte LLM'i tetiklemez: şablon anlatı, kota harcanmaz
+    body = client.get(f"/summaries/{pid}?source=live", headers=h).json()
+    assert body["narrative_source"] == "template" and fake.calls == []
+    # Hekim için LLM anlatısı üretilir
+    from tests.conftest import make_clinician
+    _, dh = make_clinician(client, db, "dr.ozet@example.com", "Dr. Özet")
+    assert client.put("/patients/me/clinician", headers=h,
+                      json={"clinician_email": "dr.ozet@example.com"}).status_code == 200
+    body = client.get(f"/summaries/{pid}?source=live", headers=dh).json()
     assert body["narrative_source"] == "llm" and body["narrative"].startswith("Hasta akşam")

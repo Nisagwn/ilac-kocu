@@ -31,8 +31,8 @@ _cache = openfda.label_cache
 def _auto_ingest(db, data: dict) -> None:
     """Etiketi eğitim içeriğine (RAG) ekler — en iyi çaba: hata isteği bozmaz."""
     key = (data.get("resolved_generic") or "").strip().lower()
-    if not key:
-        return
+    if not drug_catalog.is_known_generic(key):
+        return  # katalog dışı ad: etiket kullanıcıya döner ama ortak korpusa yazılmaz
     try:
         if db.scalar(select(EducationContent.id).where(EducationContent.drug_key == key)) is None:
             ingest_label_data(db, data)

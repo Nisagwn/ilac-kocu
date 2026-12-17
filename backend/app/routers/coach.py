@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import select
 
 from app.deps import DB, get_own_patient, require_roles
-from app.models import CoachMessage, Role, User
+from app.models import CoachMessage, RiskLevel, Role, User
 from app.pagination import paginate, set_next_cursor_headers
 from app.redis_client import get_redis
 from app.schemas import ChatIn, CoachMessageOut
@@ -21,12 +21,26 @@ Provider = Annotated[CoachProvider, Depends(get_coach_provider)]
 COACH_RATE_LIMIT = 10  # hasta başına dakikada koç mesajı
 # Acil belirti / kendine zarar mesajları istek sınırına takılmaz: güvenlik yanıtı her zaman döner
 _NEVER_LIMITED = {gr.Action.emergency, gr.Action.self_harm}
+# Muaf mesajlar için ayrı, yüksek bir kayıt sınırı: aşılınca güvenlik yanıtı yine döner ama mesaj/uyarı
+# yazılmaz (döngüyle sınırsız satır yazılıp sohbet geçmişinin doldurulması engellenir)
+URGENT_PERSIST_LIMIT = 30
 
 
-def _check_coach_limit(patient_id: int, message: str) -> None:
-    """Hasta başına dakikada COACH_RATE_LIMIT mesaj (LLM maliyeti ve kötüye kullanım); acil mesajlar muaf."""
-    if gr.check_input(message).action not in _NEVER_LIMITED:
+def _check_coach_limit(patient_id: int, message: str) -> CoachReply | None:
+    """Hasta başına dakikada COACH_RATE_LIMIT mesaj (LLM maliyeti ve kötüye kullanım); acil mesajlar muaf.
+
+    Acil mesaj kayıt sınırını aştıysa yazmadan döndürülecek güvenlik yanıtını verir, aksi halde None."""
+    check = gr.check_input(message)
+    if check.action not in _NEVER_LIMITED:
         check_rate_limit(f"coach:patient:{patient_id}", COACH_RATE_LIMIT, 60)
+        return None
+    try:
+        check_rate_limit(f"coach-urgent:patient:{patient_id}", URGENT_PERSIST_LIMIT, 60)
+    except HTTPException:
+        text = gr.SELF_HARM_REPLY if check.action == gr.Action.self_harm else gr.EMERGENCY_REPLY
+        return CoachReply(message=text, risk_level=RiskLevel.emergency, escalate_to_clinician=True,
+                          guardrail_action=check.action.value)
+    return None
 
 
 @router.post("/chat", response_model=CoachReply)
@@ -37,7 +51,8 @@ def chat(data: ChatIn, db: DB, user: PatientUser, provider: Provider):
     aşımında kural tabanlı koça düşülür (guardrail_action: llm_fallback / budget_exceeded).
     `/coach/jobs` ile aynı istek sınırı (hasta başına dakikada 10; acil mesajlar muaf)."""
     patient = get_own_patient(db, user)
-    _check_coach_limit(patient.id, data.message)
+    if (urgent := _check_coach_limit(patient.id, data.message)) is not None:
+        return urgent
     return handle_message(db, patient, data.message, provider=provider)
 
 
@@ -55,7 +70,8 @@ def create_job(
     `{job_id, status: "queued"}` döner; yanıt kuyruk işçisinde (python -m app.worker) üretilir.
     Redis yoksa iş aynı süreçte arka plan görevi olarak işlenir. Hasta başına dakikada 10 mesaj sınırı."""
     patient = get_own_patient(db, user)
-    _check_coach_limit(patient.id, data.message)
+    if (urgent := _check_coach_limit(patient.id, data.message)) is not None:
+        return jobs.CoachJobOut(status=jobs.DONE, reply=urgent)
 
     reply, job = jobs.submit_coach_message(db, patient, data.message)
     if job is None:

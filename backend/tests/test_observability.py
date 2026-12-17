@@ -15,7 +15,7 @@ from app.redis_client import reset_redis
 from app.services import openfda
 from app.services.coach import handle_message
 from app.services.llm import narrative
-from tests.test_coach_llm import FakeClient, final, provider_with, response, text
+from tests.test_coach_llm import FakeClient, final, provider_with, response, text, tool_use
 from tests.test_openrouter import chat_response, mock_client
 
 
@@ -119,7 +119,11 @@ def test_coach_llm_metrics_ok_and_tokens_and_guardrail(db, pat):
     before_cost = sample("llm_cost_usd_total", purpose="coach", model=model)
     before_none = sample("coach_guardrail_actions_total", action="none")
 
-    provider, _ = provider_with([final("Harika gidiyorsun!", source_ids=[0], inp=1000, out=200)])
+    # WHO kaynağı (id=0) yalnızca bir veri aracı çağrıldıysa kabul edilir; araç turunun token'ı sıfır
+    provider, _ = provider_with([
+        response([tool_use("t1", "get_adherence", {"days": 7})], stop="tool_use", inp=0, out=0),
+        final("Harika gidiyorsun!", source_ids=[0], inp=1000, out=200),
+    ])
     reply = handle_message(db, pat, "Bu hafta nasılım?", provider=provider)
     db.commit()
     assert reply.guardrail_action is None

@@ -159,6 +159,13 @@ def curated_alias_map() -> dict[str, str]:
     return aliases
 
 
+def is_known_generic(generic: str) -> bool:
+    """Etken madde anahtarı kürate (TİTCK tabanlı) katalogda var mı? Ortak eğitim korpusuna (RAG) otomatik
+    eklenecek openFDA etiketleri bununla sınırlanır: hasta rastgele bir adla korpusa içerik yazdıramaz."""
+    key = (generic or "").strip().lower()
+    return bool(key) and key in set(curated_alias_map().values())
+
+
 def resolve_name(name: str) -> str:
     """Serbest metin ilaç adını etken madde anahtarına çevirir: "Glifor 1000 mg" -> "metformin",
     "Galvus Met" -> "metformin + vildagliptin". En uzun kelime ön eki eşleşmesi kazanır.

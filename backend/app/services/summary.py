@@ -28,7 +28,7 @@ def get_narrative_client():
 
 def weekly_summary(
     db: Session, patient_id: int, days: int = 7, llm_client=None, now: datetime | None = None,
-    *, period_end: date | None = None,
+    *, period_end: date | None = None, allow_llm: bool = True,
 ) -> dict:
     now = now or datetime.now(UTC)
     until = None
@@ -81,7 +81,8 @@ def weekly_summary(
             "by_kind": dict(sorted(by_kind.items())),
         },
     }
-    narrative, narrative_source = generate_narrative(db, patient_id, facts, client=llm_client, now=now)
+    narrative, narrative_source = generate_narrative(db, patient_id, facts, client=llm_client, now=now,
+                                                   allow_llm=allow_llm)
 
     return {
         "period_days": days,

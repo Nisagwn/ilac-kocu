@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 
 from app.deps import DB, CurrentUser, get_patient_for_read
+from app.models import Role
 from app.services.summary import get_narrative_client, weekly_summary
 from app.services.weekly_summaries import latest_stored_summary, stored_payload
 
@@ -26,4 +27,5 @@ def get_summary(
         row = latest_stored_summary(db, patient_id)
         if row is not None:
             return stored_payload(row)
-    return weekly_summary(db, patient_id, llm_client=llm_client)
+    # LLM anlatısı hekim içindir: hasta/bakım veren anlık isteği hastanın günlük özet kotasını tüketmesin
+    return weekly_summary(db, patient_id, llm_client=llm_client, allow_llm=user.role == Role.clinician)

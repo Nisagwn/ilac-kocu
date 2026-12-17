@@ -187,6 +187,9 @@ class CoachToolbox:
                     self.db, self.patient_id, args.get("days", 7), args.get("type") or "all", self.now)
             elif name == "get_medications":
                 result = patient_data.medications_payload(self.db, self.patient_id)
+                for med in result["medications"]:
+                    med["name"] = _guard_free_text(med["name"])
+                    med["dose_text"] = _guard_free_text(med["dose_text"])
             elif name == "search_education":
                 result = self._search(str(args.get("query", ""))[:200])
             else:
@@ -211,16 +214,35 @@ class CoachToolbox:
         return {"results": out, "note": "Kullandığın içeriğin id'sini source_ids'e ekle."}
 
     def grounded_sources(self, ids: list[int]) -> list[Source]:
-        """Yalnızca araçların döndürdüğü kaynaklar (+ WHO, id=0) kabul edilir; diğerleri atılır."""
+        """Yalnızca araçların döndürdüğü kaynaklar kabul edilir; diğerleri atılır.
+
+        WHO (id=0) yalnızca model bu turda hastanın verisini bir araçla sorguladıysa kabul edilir (uyum
+        yorumu için genel kaynak). Aksi halde id=0 her içeriği "kaynaklı" gösterip dayanaksız yanıt
+        korumasını devre dışı bırakırdı."""
+        data_tools = {"get_adherence", "get_measurements", "get_medications"}
         out: list[Source] = []
         for sid in dict.fromkeys(ids):
             if sid == WHO_SOURCE_ID:
-                out.append(WHO_SOURCE)
+                if data_tools & set(self.calls):
+                    out.append(WHO_SOURCE)
+                else:
+                    logger.info("Veri aracı çağrılmadan verilen WHO kaynağı atıldı")
             elif sid in self.seen_sources:
                 out.append(self.seen_sources[sid])
             else:
                 logger.info("Dayanaksız kaynak id'si atıldı: %s", sid)
         return out
+
+
+_GUARDED_ACTIONS = {a.value for a in gr.Action if a != gr.Action.allow}
+
+
+def _guard_free_text(value: str | None) -> str | None:
+    """Hastanın serbest yazdığı alan (ilaç adı, doz metni) araç sonucuyla LLM'e gider; talimat/doz talebi
+    içeriyorsa kalıcı enjeksiyon kanalı olmasın diye gönderilmez."""
+    if value and not gr.check_input(value).allowed:
+        return "[filtrelendi]"
+    return value
 
 
 def _history(db: Session, patient_id: int, limit: int) -> list[dict]:
@@ -231,9 +253,13 @@ def _history(db: Session, patient_id: int, limit: int) -> list[dict]:
         select(CoachMessage).where(CoachMessage.patient_id == patient_id)
         .order_by(CoachMessage.created_at.desc(), CoachMessage.id.desc()).limit(limit)
     ).all()
+    # Girdi guardrail'ine takılmış turlar (doz talebi, acil, kendine zarar, rol yapma) geçmişe girmez:
+    # aksi halde "yukarıdaki soruma cevap ver" ile engellenen soru bir sonraki turda modele ulaşırdı.
     msgs = [
         {"role": "user" if m.sender == Sender.patient else "assistant", "content": m.content[:1000]}
         for m in reversed(rows)
+        if not (m.sender == Sender.patient and not gr.check_input(m.content).allowed)
+        and not (m.sender != Sender.patient and (m.guardrail_action or "").split(":")[0] in _GUARDED_ACTIONS)
     ]
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)

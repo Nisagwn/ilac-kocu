@@ -7,7 +7,25 @@ import re
 from app.models import Patient
 
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}(?![\w.-])")
-_TCKN = re.compile(r"(?<!\d)\d{11}(?!\d)")
+# 11 hane; araya boşluk/nokta/tire girmiş yazımlar da ("123 456 789 01")
+_TCKN = re.compile(r"(?<!\d)\d(?:[\s.-]?\d){10}(?!\d)")
+# Gizlenmiş e-posta: "ayse [at] demo.local", "ayse (at) demo (dot) com"
+_EMAIL_OBFUSCATED = re.compile(
+    r"[\w.+-]+\s*(?:\[at\]|\(at\)|\s(?:at|et)\s)\s*[\w-]+(?:\s*(?:\.|\[dot\]|\(dot\)|\snokta\s|\sdot\s)\s*[\w-]+)+",
+    re.IGNORECASE,
+)
+# Türkçe harf ↔ ASCII karşılığı: "Ayşe Yılmaz" kaydı, "Ayse Yilmaz" yazımını da maskelesin
+_TR_EQUIV = {"i": "iıİI", "ı": "iıİI", "s": "sşŞS", "ş": "sşŞS", "c": "cçÇC", "ç": "cçÇC", "g": "gğĞG", "ğ": "gğĞG",
+             "o": "oöÖO", "ö": "oöÖO", "u": "uüÜU", "ü": "uüÜU"}
+
+
+def _name_part_pattern(part: str) -> str:
+    chars = []
+    for ch in part:
+        low = ch.lower() if ch not in "Iİ" else ("ı" if ch == "I" else "i")
+        eq = _TR_EQUIV.get(low)
+        chars.append(f"[{re.escape(eq + low + low.upper())}]" if eq else re.escape(ch))
+    return r"(?<!\w)" + "".join(chars) + r"(?!\w)"
 _TR_MOBILE = re.compile(
     r"(?<!\d)(?:\+?90[\s().-]*)?(?:0[\s().-]*)?5\d{2}"
     r"(?:[\s().-]*\d{3})(?:[\s().-]*\d{2})(?:[\s().-]*\d{2})(?!\d)"
@@ -17,11 +35,15 @@ _REDACTED = "[kişisel bilgi]"
 
 def redact_for_llm(text: str, patient: Patient | None = None) -> str:
     """Mask known patient identity and common Turkish email, TCKN, and mobile formats."""
+    text = _EMAIL_OBFUSCATED.sub(_REDACTED, _EMAIL.sub(_REDACTED, text))
     if patient is not None and patient.user is not None:
-        for value in (patient.user.email, patient.user.full_name):
-            value = (value or "").strip()
-            if len(value) >= 3:
-                text = re.sub(re.escape(value), _REDACTED, text, flags=re.IGNORECASE)
-    text = _EMAIL.sub(_REDACTED, text)
+        email = (patient.user.email or "").strip()
+        if len(email) >= 3:
+            text = re.sub(re.escape(email), _REDACTED, text, flags=re.IGNORECASE)
+        # Ad soyad parça parça (≥3 harf) ve Türkçe/ASCII yazım farkından bağımsız: yalnız ilk ad ya da
+        # çift boşluklu yazım da maskelenir
+        for part in sorted(set((patient.user.full_name or "").split()), key=len, reverse=True):
+            if len(part) >= 3:
+                text = re.sub(_name_part_pattern(part), _REDACTED, text, flags=re.IGNORECASE)
     text = _TCKN.sub(_REDACTED, text)
     return _TR_MOBILE.sub(_REDACTED, text)

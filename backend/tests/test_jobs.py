@@ -238,3 +238,15 @@ def test_api_does_not_start_scheduler_by_default(monkeypatch):
     with TestClient(main.app):
         pass
     assert len(calls) == 1
+
+
+def test_urgent_messages_always_answered_but_persistence_capped(client, db, patient):
+    """Acil mesaj istek sınırına takılmaz (112 yanıtı her zaman döner) ama döngüyle sınırsız kayıt yazılamaz."""
+    from app.models import CoachMessage
+    from app.routers.coach import URGENT_PERSIST_LIMIT
+
+    _, h = patient
+    for _ in range(URGENT_PERSIST_LIMIT + 5):
+        r = client.post("/coach/chat", headers=h, json={"message": "Göğsümde baskı var"})
+        assert r.status_code == 200 and "112" in r.json()["message"]
+    assert db.query(CoachMessage).count() == 2 * URGENT_PERSIST_LIMIT

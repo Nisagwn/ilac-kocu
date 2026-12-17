@@ -49,3 +49,17 @@ def test_nothing_identifying_reaches_llm(db, patient):
     sent = json.dumps([c["messages"] for c in client.calls], ensure_ascii=False, default=str)
     assert p.user.email not in sent and p.user.full_name not in sent and "111 22 33" not in sent
     assert MASK in sent
+
+
+def test_redaction_covers_name_and_identifier_variants():
+    """ASCII yazılmış ad, yalnız ilk ad, çift boşluk, boşluklu T.C. no ve gizlenmiş e-posta da maskelenir."""
+    from types import SimpleNamespace
+
+    from app.services.llm.privacy import redact_for_llm
+
+    p = SimpleNamespace(user=SimpleNamespace(email="ayse@demo.local", full_name="Ayşe Yılmaz"))
+    for text in ["Ben Ayse Yilmaz", "Ayşe  Yılmaz", "Ayşe bugün iyi", "TC 123 456 789 01", "ayse [at] demo.local"]:
+        out = redact_for_llm(text, p)
+        assert "yse" not in out.lower() and "lmaz" not in out.lower() and "789" not in out and "demo" not in out, out
+    # Ad başka bir kelimenin parçasıysa dokunulmaz; sağlık değerleri korunur
+    assert redact_for_llm("Ayşegül kaliteli; tansiyon 120/80, şeker 110", p) == "Ayşegül kaliteli; tansiyon 120/80, şeker 110"
