@@ -147,7 +147,7 @@ erDiagram
     }
 ```
 
-Bağımsız sürüm: [../er-diyagrami.md](../er-diyagrami.md). `education_contents` hiçbir tabloya FK ile bağlı değildir (ortak içerik korpusu).
+Bağımsız sürüm: [../er-diyagrami.md](../er-diyagrami.md). `education_contents` ortak içerik korpusudur; M2 anında hiçbir tabloya FK ile bağlı değildi, `0010_education_review` ile onaylayan hekim için `reviewed_by → users.id` eklendi.
 
 ## 2. Tablo tablo açıklama
 
@@ -354,6 +354,16 @@ Araç: Alembic (`backend/alembic.ini`, `backend/alembic/`). Zincir doğrusaldır
 | 2 | `0002` | `0002_push_reminders.py` | `push_subscriptions`, `reminder_logs` (+ `uq_reminder_per_schedule_day`) | M3 (web push + hatırlatma) |
 | 3 | `0003_rag` | `0003_rag.py` | `education_contents`'a `kind`, `drug_key` (UNIQUE), `reviewed`, `embedding`, `embedding_model`; PostgreSQL'de `CREATE EXTENSION vector` ve HNSW cosine indeksi | M4 (RAG) |
 | 4 | `0004_llm_usage` | `0004_llm_usage.py` | `llm_usage` tablosu ve iki indeks | M4 (maliyet kontrolü) |
+| 5 | `0005_coach_jobs` | `0005_coach_jobs.py` | `coach_jobs` (asenkron koç işleri) | M4 (iş kuyruğu) |
+| 6 | `0006_security` | `0006_security.py` | `refresh_tokens`, `access_logs` | M3 (oturum güvenliği, KVKK erişim kaydı) |
+| 7 | `0007_drug_catalog` | `0007_drug_catalog.py` | `drug_catalog`; `medications.catalog_id`, `verified` | M2–M3 (ilaç kataloğu) |
+| 8 | `0008_idempotency` | `0008_idempotency.py` | `idempotency_keys` | M2 (Idempotency-Key) |
+| 9 | `0010_education_review` | `0010_education_review.py` | `education_contents.review_status`, `reviewed_by` (FK → `users`), `reviewed_at` | M4 (hekim onayı) |
+| 10 | `0011_weekly_summaries` | `0011_weekly_summaries.py` | `weekly_summaries` | M4 (haftalık özet) |
+| 11 | `0012_schedule_history` | `0012_schedule_history.py` | `daily_notes`; `medication_schedules.ended_at`, `is_current` | M3 (plan geçmişi, günlük not) |
+| 12 | `0013_clinician_verification` | `0013_clinician_verification.py` | `clinicians.is_verified` | M4 güvenlik (hekim doğrulaması) |
+
+`0009` numarası kullanılmadı; zincir `0008_idempotency → 0010_education_review` olarak doğrusaldır.
 
 Notlar:
 

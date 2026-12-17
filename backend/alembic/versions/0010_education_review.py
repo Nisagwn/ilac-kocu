@@ -1,7 +1,7 @@
 ﻿"""Eğitim içeriği hekim onayı (review_status, reviewed_by, reviewed_at)
 
 Revision ID: 0010_education_review
-Revises: 0006_security
+Revises: 0008_idempotency
 Create Date: 2026-10-17 12:00:00.000000
 
 `reviewed` (bool) geriye dönük uyumluluk için korunur ve review_status == 'approved' ile eş tutulur.

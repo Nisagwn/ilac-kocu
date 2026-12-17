@@ -40,6 +40,7 @@ erDiagram
         int user_id FK,UK
         string title
         string institution
+        bool is_verified "yönetici doğrulaması"
     }
     patient_caregivers {
         int patient_id PK,FK
@@ -228,7 +229,7 @@ erDiagram
 
 `reminder_logs` üzerinde `(schedule_id, scheduled_date)` tekil kısıtı vardır: bir planlı doz için gün başına en fazla bir web push hatırlatması. `push_subscriptions.endpoint` tekildir (aynı tarayıcı yeniden abone olursa kayıt güncellenir); push servisi 404/410 dönerse abonelik silinir.
 
-`llm_usage` her Claude çağrısının (koç ve haftalık özet anlatısı) token ve tahmini USD maliyetini tutar (migration `0004_llm_usage`); mesaj içeriği saklanmaz. Günlük hasta isteği/token limiti ve aylık USD bütçesi bu tablodan hesaplanır (Redis kullanılmaz). Hasta silinirse `patient_id` NULL olur, kayıt anonim toplam olarak kalır.
+`llm_usage` her LLM çağrısının (Claude/OpenRouter; koç ve haftalık özet anlatısı) token ve tahmini USD maliyetini tutar (migration `0004_llm_usage`); mesaj içeriği saklanmaz. Günlük hasta isteği/token limiti ve aylık USD bütçesi bu tablodan hesaplanır (Redis kullanılmaz). Hasta silinirse `patient_id` NULL olur, kayıt anonim toplam olarak kalır.
 
 `education_contents` RAG korpusudur (migration `0003_rag`): `kind='curated'` satırlar `backend/app/data/education.yaml` dosyasından seed ile başlığa göre upsert edilir; `kind='openfda'` satırlar openFDA etiketinden üretilir ve `drug_key` (etken madde) tekildir. `embedding` PostgreSQL'de pgvector `vector(384)` (HNSW, `vector_cosine_ops`), SQLite'ta (testler) JSON'dur; `embedding_model` farklıysa satır tembel olarak yeniden embed edilir.
 
@@ -239,3 +240,5 @@ erDiagram
 - `education_contents.review_status / reviewed_by / reviewed_at` (migration `0010_education_review`): hekim onayı. Reddedilen içerik RAG'de kullanılmaz; onay bekleyen openFDA içeriği kaynakta işaretlenir (bkz. `docs/egitim-icerigi-onayi.md`).
 - `weekly_summaries` (migration `0011_weekly_summaries`): her pazartesi lider worker'ın ürettiği haftalık özet; `/summaries` önce son saklanan özeti döner.
 - `coach_jobs` (0005), `refresh_tokens` ve `access_logs` (0006): koç iş kuyruğu, oturum yenileme token'ları (yalnız SHA-256 özeti) ve KVKK erişim kaydı.
+- `daily_notes` tablosu ve `medication_schedules.ended_at` / `is_current` (migration `0012_schedule_history`): hastaya özel günlük not; plan değişince eski zamanlama silinmez, kapatılır (geçmiş uyum hesabı korunur).
+- `clinicians.is_verified` (migration `0013_clinician_verification`): yönetici doğrulamayana kadar hekim hesabı oturum açamaz ve hasta göremez (`python -m app.scripts.provision_clinician`).

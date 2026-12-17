@@ -1,6 +1,6 @@
 # ER Diyagramı (M2)
 
-Kaynak: `backend/app/models.py` (SQLAlchemy 2.0) ve `backend/alembic/versions/` (0001 → 0011). Model ile migration'ların
+Kaynak: `backend/app/models.py` (SQLAlchemy 2.0) ve `backend/alembic/versions/` (M2 teslimi sırasında 0001 → 0011; güncel şema ve 0012–0013 için [../er-diyagrami.md](../er-diyagrami.md)). Model ile migration'ların
 aynı şemayı ürettiği CI'da `tests/test_postgres.py::test_models_match_migrations` ile denetlenir (tek fark: yalnız
 migration'da tanımlı HNSW vektör indeksi).
 

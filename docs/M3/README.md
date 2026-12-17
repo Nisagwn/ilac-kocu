@@ -118,7 +118,7 @@ Web push için backend `.env` dosyasında `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY
 | Frontend tip denetimi | `npx tsc --noEmit` | Geçti |
 | Frontend lint | `npm run lint` (eslint) | Geçti |
 | Frontend derleme | `npm run build` (`output: "standalone"`) | Geçti |
-| Backend testleri | `pytest` | 395 test geçti |
+| Backend testleri | `pytest` | 395 test geçti (M3 teslimi anında; güncel sayı README'de) |
 | CI | GitHub Actions: backend ve frontend işleri paralel, ardından Docker imaj derlemesi | `.github/workflows/ci.yml` |
 
 ## 6. Bilinen sınırlar (M3 kapsamı)
