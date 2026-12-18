@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
+from app.errors import install_error_handlers
 from app.observability import RequestContextMiddleware, metrics_router, setup_tracing
 from app.platform import API_PREFIX, install_platform
 from app.routers import (
@@ -60,6 +61,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+install_error_handlers(app)  # bozuk girdi 422; yanıt gönderilen değeri yansıtmaz
 # Platform katmanı (app/platform.py): Deprecation, kullanıcı başına istek sınırı, Idempotency-Key, ETag
 install_platform(app)
 app.add_middleware(
