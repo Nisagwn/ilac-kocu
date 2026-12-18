@@ -195,15 +195,15 @@ ESCALATION_DEDUP = timedelta(hours=24)
 CRITICAL_ALERT_DEDUP = timedelta(minutes=30)
 
 
-def _open_alert_exists(db: Session, patient_id: int, kind: str, window: timedelta) -> bool:
-    """`window` içinde bu hasta için aynı türde açık (onaylanmamış) uyarı var mı?"""
-    since = datetime.now(UTC) - window
-    return db.scalar(
-        select(Alert.id).where(
-            Alert.patient_id == patient_id, Alert.kind == kind,
-            Alert.acknowledged_at.is_(None), Alert.created_at >= since,
-        ).limit(1)
-    ) is not None
+def _open_alert_exists(db: Session, patient_id: int, kind: str, window: timedelta, message: str | None = None) -> bool:
+    """`window` içinde bu hasta için aynı türde (verilirse aynı metinli) açık (onaylanmamış) uyarı var mı?"""
+    q = select(Alert.id).where(
+        Alert.patient_id == patient_id, Alert.kind == kind,
+        Alert.acknowledged_at.is_(None), Alert.created_at >= datetime.now(UTC) - window,
+    )
+    if message is not None:
+        q = q.where(Alert.message == message)
+    return db.scalar(q.limit(1)) is not None
 
 
 def _open_escalation_exists(db: Session, patient_id: int) -> bool:
@@ -212,8 +212,9 @@ def _open_escalation_exists(db: Session, patient_id: int) -> bool:
 
 
 def _alert_once(db: Session, patient_id: int, severity: Severity, kind: str, message: str, window: timedelta) -> None:
-    """Aynı türde açık uyarı `window` içinde yoksa uyarı açar."""
-    if not _open_alert_exists(db, patient_id, kind, window):
+    """Aynı uyarı `window` içinde zaten açıksa yinelemez. Metin de karşılaştırılır: acil uyarının metni belirti
+    kategorisini taşır, böylece göğüs ağrısından sonra gelen inme belirtisi hekime ayrı uyarı olarak düşer."""
+    if not _open_alert_exists(db, patient_id, kind, window, message):
         _alert(db, patient_id, severity, kind, message)
 
 

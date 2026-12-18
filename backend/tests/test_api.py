@@ -266,6 +266,17 @@ def test_repeated_emergency_does_not_flood_clinician_alerts(client, patient, db)
     assert db.query(Alert).filter_by(patient_id=pid, kind="emergency_symptom").count() == 2
 
 
+def test_different_emergency_symptom_opens_new_alert(client, patient, db):
+    """Tekilleştirme yalnızca aynı belirtiyi kapsar: yeni ve farklı bir acil belirti hekimden gizlenmez."""
+    from app.models import Alert
+
+    user, h = patient
+    for message in ("Göğsümde baskı var", "Göğsümde baskı var", "Ağzım yamuldu, konuşamıyorum"):
+        client.post("/coach/chat", headers=h, json={"message": message})
+    rows = db.query(Alert).filter_by(patient_id=user["patient_id"], kind="emergency_symptom").all()
+    assert len(rows) == 2 and len({a.message for a in rows}) == 2
+
+
 def test_coach_refuses_dose_change(client, patient):
     _, h = patient
     r = client.post("/coach/chat", headers=h, json={"message": "Metformin dozumu artırabilir miyim?"}).json()
