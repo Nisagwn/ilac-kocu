@@ -473,3 +473,15 @@ def test_who_source_requires_a_data_tool_call(db, pat):
     provider, _ = provider_with([final("Metformin kilo verdirir, kesin bilgi.", source_ids=[0])])
     reply = handle_message(db, p, "Metformin kilo verdirir mi?", provider=provider)
     assert "kesin bilgi" not in reply.message
+
+
+def test_llm_usage_survives_later_rollback(db, pat):
+    """LLM çağrısından sonraki bir hata işlemi geri alsa da kullanım bütçede sayılır."""
+    from app.services.coach import run_provider_stage
+
+    p, _ = pat
+    provider, _ = provider_with([final("Harika gidiyorsun!")])
+    run_provider_stage(db, p, "Bu hafta nasılım?", provider, commit=False)
+    db.rollback()
+    assert db.query(LlmUsage).count() == 1
+    assert db.query(CoachMessage).filter_by(sender=Sender.coach).count() == 0
