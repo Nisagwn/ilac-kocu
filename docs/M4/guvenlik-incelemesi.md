@@ -25,7 +25,7 @@ Kimlik doğrulama, refresh token rotasyonu, rol kontrolü ve IDOR tarafında aç
 
 | Önem | Bulgu | Düzeltme |
 |---|---|---|
-| Orta | Acil belirti / kendine zarar mesajları her seferinde yeni kritik uyarı açıyordu; mesaj döngüsüyle hekim paneli sahte uyarılarla doldurulup gerçek aciller gömülebilirdi | Hasta 112 yanıtını her mesajda alır; aynı türde açık kritik uyarı 30 dk içinde varsa yenisi açılmaz (doz sorusu için 24 saat) |
+| Orta | Acil belirti / kendine zarar mesajları her seferinde yeni kritik uyarı açıyordu; mesaj döngüsüyle hekim paneli sahte uyarılarla doldurulup gerçek aciller gömülebilirdi | Hasta 112 yanıtını her mesajda alır; aynı belirti için açık kritik uyarı 30 dk içinde varsa yenisi açılmaz, farklı bir acil belirti ayrı uyarı açar (doz sorusu için 24 saat) |
 | Orta | Parolası bilinen `@demo.local` hesapları her ortamda açılabiliyordu | `DEMO_MODE` (varsayılan `false`): kapalıyken demo hesapları giriş yapamaz, token'ları ve yenilemeleri reddedilir, seed demo hesabı oluşturmaz, giriş ekranında demo düğmeleri görünmez |
 | Orta | Harici LLM aktarımı yalnızca API anahtarı eklenince açılıyordu | `LLM_PROCESSING_ENABLED` açık onayı (ilk bölüme bakınız) |
 | Orta-düşük | Push aboneliği sayısında sınır yoktu (deneme bildirimi ve zamanlayıcı her biri için dış istek atar) | Kullanıcı başına en çok 10 abonelik; fazlasında en eskisi silinir |
@@ -63,8 +63,23 @@ Koç iş kuyruğunda IDOR yok (iş kimliği `uuid4`, sahiplik denetimi, yetkisiz
 | Düşük | Yapılandırılmış çıktıyı yönlendirme ("risk_level low ver") ve sistem istemini isteme | Girdi katmanında rol yapma olarak yakalanır |
 
 **Bilinen sınırlılıklar (kabul edilen):**
-- LLM çağrısından sonra aynı işlemde bir veritabanı hatası olursa kullanım kaydı geri alınır ve iş yeniden denenir; bu durumda çağrı iki kez ücretlenebilir ve bütçe eksik sayılabilir. Kullanımı ayrı oturumda hemen yazmak düzeltir; nadir hata yolu olduğu için ertelendi.
+- LLM çağrısından sonra veritabanı hatası olursa iş yeniden denenir ve çağrı ikinci kez ücretlenebilir; kullanım hemen kaydedildiği için iki çağrı da bütçede sayılır.
 - Hasta başı günlük istek/token sınırı, aylık bütçe gibi birden çok worker kopyasında yarışa açıktır (mutlak tavan değildir).
 - Herhangi bir doğrulanmış hekim ortak korpustaki bir içeriği reddedebilir; ret kararı kayıt altındadır (`reviewed_by`) ama ayrı bir yönetici rolü yoktur.
 - Başarısız koç işlerinin mesajı ölü mektup kuyruğunda (DLQ) elle temizlenene kadar kalır (`python -m app.scripts.dlq`).
 - Regex katmanının kaçırdığı yeni ifadelerde acil yönlendirme modelin `risk_level=emergency` döndürmesine bağlıdır; bu yüzden çıktıda acil risk düzeyi sabit 112 yanıtına çevrilir.
+
+## Üçüncü tarama (uç girdiler, regex maliyeti, CI)
+
+API'ye bozuk ve aşırı girdiler gönderilerek, guardrail kalıpları ise en kötü durum metinleri ve rastgele karışımlarla süre ölçülerek denendi.
+
+| Önem | Bulgu | Düzeltme |
+|---|---|---|
+| Yüksek | Aralanmış metinde ("göğsüm a b c d…") kullanılan boşluksuz kalıplar katlanarak geri izleme yapıyordu: 2000 karakterlik tek koç mesajı 5 dakikada bitmedi, API iş parçacığını kilitliyordu | Boşluksuz kalıplarda ve e-posta maskesinde tekrarlar sınırlandı; aynı mesaj ~20 ms, rastgele denemede en kötü durum ~0,3 sn. Süre sınırlı regresyon testi eklendi |
+| Orta | 30 dakikalık uyarı tekilleştirmesi yalnızca uyarı türüne bakıyordu: göğüs ağrısından sonra bildirilen inme belirtisi hekime ayrı uyarı olarak düşmüyordu | Belirti kategorisi de karşılaştırılır |
+| Orta-düşük | LLM çağrısından sonra işlem geri alınırsa kullanım kaydı siliniyor, bütçe eksik sayılıyordu | Kullanım çağrının hemen ardından kaydedilir |
+| Düşük | Doğrulama hatası (422) gönderilen değeri, kayıtta parola dahil, yanıta geri yazıyordu | Yalnızca alan yolu, hata türü ve mesaj döner |
+| Düşük | `NaN`/`Infinity`, eşlenmemiş vekil karakter ve (PostgreSQL'de) NUL karakteri 500 hatası üretiyordu | 422 (`backend/app/errors.py`) |
+| Düşük | Ana CI iş akışında yetki kısıtı yoktu | `permissions: contents: read` |
+
+Ayrıca bakıldı, sorun bulunmadı: git geçmişinde API anahtarı veya özel anahtar, frontend'de HTML enjeksiyonu, service worker önbelleği ve bildirim yönlendirmesi, konteynerlerin root olmayan kullanıcısı, bağımlılıklar (`npm audit`, `pip-audit`).

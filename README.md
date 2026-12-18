@@ -24,7 +24,7 @@ Tip 2 diyabet ve hipertansiyon hastalarının ilaç ve ölçüm takibini yaptı�
 | M1 — Proje önerisi ve teknoloji seçimi | 23 Eki 2026 | ✅ `docs/M1/` |
 | M2 — Veritabanı ve backend iskeleti | 13 Kas 2026 | ✅ `backend/` |
 | M3 — Arayüz ve dashboard (MVP) | 11 Ara 2026 | ✅ `frontend/` (Next.js PWA), web push + hatırlatma zamanlayıcısı, 102 backend testi |
-| M4 — Yapay zekâ bileşeni | 1 Oca 2027 | ✅ Claude tool-use koç, RAG (pgvector), maliyet limiti, 269 senaryoluk guardrail seti; M1–M4 güvenlik incelemesi ve düzeltmeleri ([`docs/M4/guvenlik-incelemesi.md`](docs/M4/guvenlik-incelemesi.md)), 887 backend testi |
+| M4 — Yapay zekâ bileşeni | 1 Oca 2027 | ✅ Claude tool-use koç, RAG (pgvector), maliyet limiti, 269 senaryoluk guardrail seti; M1–M4 güvenlik incelemesi ve düzeltmeleri ([`docs/M4/guvenlik-incelemesi.md`](docs/M4/guvenlik-incelemesi.md)), 911 backend testi |
 | M5 — Final teslim | 17 Oca 2027 | ⚠️ rapor, kurulum ve demo senaryosu hazır (`docs/M5/`); demo videosu kaydı bekliyor |
 
 > **Not:** "Tarih" sütunu dersin ara teslim takvimidir ([`docs/PROJE_TANIMI.md`](docs/PROJE_TANIMI.md)). ✅ işareti, o teslimin kapsamındaki işin depoda tamamlandığını gösterir; teslim tarihi gelmemiş aşamalar henüz resmî olarak teslim edilmemiştir.
@@ -478,7 +478,7 @@ backend/tests/
 └── test_push.py              VAPID abonelik, hatırlatma zamanlayıcısı
 ```
 
-**Toplam 887 backend testi** geçer (13 PostgreSQL/canlı test yerelde atlanır, CI'da koşar) (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 269 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
+**Toplam 911 backend testi** geçer (14 PostgreSQL/canlı test yerelde atlanır, CI'da koşar) (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 269 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
 
 GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)): **backend** (ruff → guardrail seti → tüm testler → PostgreSQL'de migration upgrade/downgrade/upgrade → seed) ve **frontend** (lint → tip denetimi → derleme) paralel; ikisi geçerse **docker** işi API ve web imajlarını derler. [`openfda-smoke.yml`](.github/workflows/openfda-smoke.yml) haftalık (ve elle) openFDA'ya küçük gerçek istekler atıp beklenen alanları denetler; bu canlı testler normal CI'da atlanır.
 

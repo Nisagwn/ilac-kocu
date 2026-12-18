@@ -136,3 +136,14 @@ def test_leader_lock_released_when_connection_dies(pg_engine):
         assert second.try_acquire() is True
     finally:
         second.release()
+
+
+def test_nul_character_raises_data_error(pg_engine):
+    """app/errors.py bu istisnayı 422'ye çevirir; sürücü türü değiştirirse burada yakalanır."""
+    from sqlalchemy import select
+    from sqlalchemy.exc import DataError
+
+    from app.models import User
+
+    with sessionmaker(bind=pg_engine)() as db, pytest.raises(DataError):
+        db.execute(select(User.id).where(User.email == "a\x00b"))

@@ -335,7 +335,18 @@ class ClaudeCoachProvider:
                 return self._fallback_reply(db, patient, message)
             finally:
                 obs.model = totals.model
-                record_usage(db, patient.id, PURPOSE, totals)
+                if record_usage(db, patient.id, PURPOSE, totals) is not None:
+                    self._commit_usage(db)
+
+    @staticmethod
+    def _commit_usage(db: Session) -> None:
+        """Ücretlenen çağrı hemen kalıcılaşır: sonraki adım (yanıt/uyarı kaydı) hata verip işlem geri alınsa
+        bile günlük ve aylık bütçe çağrıyı sayar. Kayıt yazılamazsa hasta yine de yanıtını alır."""
+        try:
+            db.commit()
+        except Exception as exc:
+            logger.warning("LLM kullanımı kaydedilemedi (%s)", type(exc).__name__)
+            db.rollback()
 
     def _fallback_reply(self, db: Session, patient: Patient, message: str) -> CoachReply:
         base = self.fallback.reply(db, patient, message)

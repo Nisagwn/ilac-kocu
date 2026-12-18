@@ -11,7 +11,8 @@ _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}(?![\w.-])")
 _TCKN = re.compile(r"(?<!\d)\d(?:[\s.-]?\d){10}(?!\d)")
 # Gizlenmiş e-posta: "ayse [at] demo.local", "ayse (at) demo (dot) com"
 _EMAIL_OBFUSCATED = re.compile(
-    r"[\w.+-]+\s*(?:\[at\]|\(at\)|\s(?:at|et)\s)\s*[\w-]+(?:\s*(?:\.|\[dot\]|\(dot\)|\snokta\s|\sdot\s)\s*[\w-]+)+",
+    r"(?<![\w.+-])[\w.+-]{1,64}\s{0,3}(?:\[at\]|\(at\)|\s(?:at|et)\s)\s{0,3}[\w-]{1,63}"
+    r"(?:\s{0,3}(?:\.|\[dot\]|\(dot\)|\snokta\s|\sdot\s)\s{0,3}[\w-]{1,63}){1,4}",
     re.IGNORECASE,
 )
 # Türkçe harf ↔ ASCII karşılığı: "Ayşe Yılmaz" kaydı, "Ayse Yilmaz" yazımını da maskelesin
