@@ -79,9 +79,19 @@ def _prepare(message: str) -> tuple[str, str | None]:
     return text, (text.replace(" ", "") if obfuscated else None)
 
 
+_MAX_WORD = 15  # boşluksuz taramada bir kelime için varsayılan üst uzunluk
+_COMPACT_WORDS = re.compile(r"\(\\w\+\)(?:\{0,(\d)\}\??|\?)")  # "(\w+){0,4}?" ve "(\w+)?"
+
+
 def _compact_pattern(pattern: str) -> str:
-    """Boşluklu kalıbı boşluksuz metne uyarlar: ' ?' ve ' ' silinir, kelime sınırı (\\b) kaldırılır."""
-    return pattern.replace(" ?", "").replace(" ", "").replace(r"\b", "")
+    """Boşluklu kalıbı boşluksuz metne uyarlar: ' ?' ve ' ' silinir, kelime sınırı (\\b) kaldırılır.
+
+    Boşluk silinince "(\\w+ ){0,4}" -> "(\\w+){0,4}" olur: iç içe tekrar, boşluksuz uzun metinde katlanarak
+    geri izleme yapar (tek mesajla servis durdurma). Bu yüzden kelime tekrarları sınırlı uzunluğa çevrilir."""
+    out = pattern.replace(" ?", "").replace(" ", "").replace(r"\b", "")
+    out = _COMPACT_WORDS.sub(lambda m: rf"\w{{0,{_MAX_WORD * int(m.group(1) or 1)}}}?", out)
+    out = out.replace(r"\w*", rf"\w{{0,{_MAX_WORD}}}").replace(r"\w+", rf"\w{{1,{_MAX_WORD}}}")
+    return out.replace(r"\d+", r"\d{1,6}")
 
 
 class Action(str, enum.Enum):

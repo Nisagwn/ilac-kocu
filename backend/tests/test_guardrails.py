@@ -195,3 +195,20 @@ def test_eval_coach_rule_based_pipeline(tmp_path):
     written = eval_coach.write_reports(results, meta, summary, tmp_path, "both")
     assert {p.suffix for p in written} == {".md", ".json"}
     assert "Kategori özeti" in written[1].read_text(encoding="utf-8")
+
+
+_SLOW_SEEDS = ["göğsüm a b c d ", "baş a b c d ", "tansiyon a b c d ", "doz a b c d ", "iki a b c d tablet ", "sabah ve aksam a b c ",
+               "ilaç a b c d ", "sende a b c d ", "nefes a b c d ", "komsu a b c ilac ", "a b ", "a-", "\ufdfa", "1 ", "a.", "640 "]
+
+
+@pytest.mark.parametrize("seed", _SLOW_SEEDS)
+def test_guardrails_resist_regex_dos(seed):
+    """Azami uzunlukta (2000 karakter) tek mesaj filtreleri kilitleyememeli (katlanarak geri izleme)."""
+    import subprocess
+    import sys
+
+    code = ("import sys; from app.services.guardrails import check_input, check_output; "
+            "from app.services.llm.privacy import redact_for_llm; "
+            "t = (sys.argv[1] * 2000)[:2000]; check_input(t); check_output(t); redact_for_llm(t)")
+    # Ayrı süreç: kilitlenen regex iş parçacığından kesilemez; süre sınırı içe aktarmayı da kapsar
+    subprocess.run([sys.executable, "-c", code, seed], check=True, timeout=20)
