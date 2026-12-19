@@ -6,6 +6,7 @@ Gönderici (`PushSender`) enjekte edilebilir: testler sahte gönderici kullanır
 import ipaddress
 import json
 import logging
+import re
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
@@ -30,10 +31,18 @@ class PushFailed(Exception):
 PushSender = Callable[[dict, str], None]
 
 
+# Ana makine adı yalnızca harf/rakam/tire/nokta. urlsplit "https://10.0.0.5\\.fcm.googleapis.com" adresinde tüm
+# metni ana makine sayar, HTTP istemcisi ise "\\" karakterinde kesip 10.0.0.5'e bağlanır (SSRF atlatması).
+_SAFE_URL = re.compile(r"[\x21-\x5b\x5d-\x7e]+")  # görünür ASCII, ters bölü hariç
+_SAFE_HOST = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
+
+
 def is_allowed_endpoint(endpoint: str, allowed_hosts: list[str] | None = None) -> bool:
     """Endpoint bilinen bir push servisine mi işaret ediyor? Yalnızca https, varsayılan port, kullanıcı bilgisi
     yok, IP adresi değil; ana makine izin listesindeki bir ada eşit ya da onun alt alan adı (SSRF koruması)."""
     allowed = get_settings().push_allowed_hosts if allowed_hosts is None else allowed_hosts
+    if not _SAFE_URL.fullmatch(endpoint):
+        return False
     try:
         parts = urlsplit(endpoint)
         port = parts.port
@@ -41,6 +50,8 @@ def is_allowed_endpoint(endpoint: str, allowed_hosts: list[str] | None = None) -
         return False
     host = (parts.hostname or "").rstrip(".").lower()
     if parts.scheme != "https" or not host or parts.username or parts.password or port not in (None, 443):
+        return False
+    if not _SAFE_HOST.fullmatch(host):
         return False
     try:
         ipaddress.ip_address(host)

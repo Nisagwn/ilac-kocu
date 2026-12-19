@@ -83,3 +83,15 @@ API'ye bozuk ve aşırı girdiler gönderilerek, guardrail kalıpları ise en k�
 | Düşük | Ana CI iş akışında yetki kısıtı yoktu | `permissions: contents: read` |
 
 Ayrıca bakıldı, sorun bulunmadı: git geçmişinde API anahtarı veya özel anahtar, frontend'de HTML enjeksiyonu, service worker önbelleği ve bildirim yönlendirmesi, konteynerlerin root olmayan kullanıcısı, bağımlılıklar (`npm audit`, `pip-audit`).
+
+## Dördüncü tarama (dış istekler, istek sınırı katmanı, kayıt sınırları)
+
+| Önem | Bulgu | Düzeltme |
+|---|---|---|
+| Yüksek | Push aboneliğinin izin listesi ters bölüyle atlatılabiliyordu: `https://127.0.0.1\.fcm.googleapis.com/` denetimden geçiyor, HTTP istemcisi ise `127.0.0.1`'e bağlanıyordu. Giriş yapmış bir hasta sunucuya iç ağda (443 portunda) istek attırabilirdi (SSRF) | Adreste yalnızca görünür ASCII (ters bölü hariç), ana makine adında yalnızca harf/rakam/tire/nokta kabul edilir. Kayıtlı eski abonelikler gönderim öncesi aynı denetimden geçer |
+| Yüksek | Acil mesaj muafiyeti için yapılan kalıp taraması, uzunluk ve istek sınırından önce ve olay döngüsünde koşuyordu: süre metinle doğrusal büyüyor (80 bin karakter ~1,1 sn), 1 MB'lık gövdede API kopyası saniyelerce yanıt veremiyordu | 2000 karakteri aşan mesaj taranmaz; tarama iş parçacığı havuzunda koşar |
+| Orta | İlaç ve ölçüm kaydında üst sınır yoktu: bir hasta döngüyle on binlerce plan ve uyarı yazıp hekim panosunu yavaşlatabilir, uyarı listesini doldurabilirdi | Hasta başına 100 ilaç, günde 100 ilaç değişikliği ve 200 ölçüm (`MAX_MEDICATIONS_PER_PATIENT`, `MEDICATION_CHANGES_PER_DAY`, `MEASUREMENTS_PER_DAY`) |
+| Orta | `EMBEDDING_PROVIDER=voyage` seçilirse hasta mesajı, `LLM_PROCESSING_ENABLED` onayı ve kimlik maskelemesi olmadan Voyage API'sine gidiyordu (varsayılan ayar yereldir, etkilenmez) | Aynı onay gerekir; sorgu gönderilmeden maskelenir |
+| Düşük | Sınırdan muaf acil mesajlar farklı `Idempotency-Key` ile sınırsız satır yazdırabiliyordu | Dakikada 30'dan sonra anahtar saklanmaz, 112 yanıtı yine döner |
+| Düşük | Deneme bildirimi dakikada 60 kez, 10 aboneliğe gönderilebiliyordu | Dakikada 5 |
+| Düşük | Zorunlu alana `null`, uç tarih ve saat dilimli ilaç saati 500 hatası üretebiliyordu | 422 |

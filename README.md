@@ -478,7 +478,7 @@ backend/tests/
 └── test_push.py              VAPID abonelik, hatırlatma zamanlayıcısı
 ```
 
-**Toplam 911 backend testi** geçer (14 PostgreSQL/canlı test yerelde atlanır, CI'da koşar) (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 269 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
+**Toplam 923 backend testi** geçer (14 PostgreSQL/canlı test yerelde atlanır, CI'da koşar) (parametrik senaryolar dahil); `ruff` temizdir. Frontend: `tsc`, `eslint`, `next build` geçer. Testler gerçek Claude'a istek atmaz (sahte istemci). Koçu gerçek Claude'a karşı 269 senaryoyla denemek için: `cd backend && python -m scripts.eval_coach --live` (API anahtarı gerekir).
 
 GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)): **backend** (ruff → guardrail seti → tüm testler → PostgreSQL'de migration upgrade/downgrade/upgrade → seed) ve **frontend** (lint → tip denetimi → derleme) paralel; ikisi geçerse **docker** işi API ve web imajlarını derler. [`openfda-smoke.yml`](.github/workflows/openfda-smoke.yml) haftalık (ve elle) openFDA'ya küçük gerçek istekler atıp beklenen alanları denetler; bu canlı testler normal CI'da atlanır.
 

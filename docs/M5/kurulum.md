@@ -120,7 +120,7 @@ Doğrudan Anthropic API kullanmak için `OPENROUTER_API_KEY` boş bırakılıp `
 
 - Boş bırakılırsa koç **kural tabanlı yedek** moduna geçer: acil belirti → 112, doz sorusu reddi ve uyum verisine dayalı motivasyon mesajları yine çalışır; yalnızca serbest dilde LLM yanıtı ve LLM haftalık anlatısı olmaz.
 - Maliyet sınırları (`.env`): `LLM_DAILY_PATIENT_REQUESTS=30`, `LLM_DAILY_PATIENT_TOKENS=300000`, `LLM_DAILY_SUMMARY_REQUESTS=3`, `LLM_MONTHLY_BUDGET_USD=50`. Sayaçlar veritabanındaki `llm_usage` tablosundadır; limit aşılırsa koç kural tabanlı yanıt verir. Model `LLM_MODEL` ile seçilir (yukarıdaki tablo).
-- İsteğe bağlı embedding sağlayıcısı: `EMBEDDING_PROVIDER=voyage` ve `VOYAGE_API_KEY=...` (model `voyage-3.5-lite`, 384 boyuta kırpılır) (varsayılan: çevrimdışı yerel embedding, anahtar gerekmez).
+- İsteğe bağlı embedding sağlayıcısı: `EMBEDDING_PROVIDER=voyage` ve `VOYAGE_API_KEY=...`; sorgular dışarı gittiği için `LLM_PROCESSING_ENABLED=true` da gerekir (model `voyage-3.5-lite`, 384 boyuta kırpılır) (varsayılan: çevrimdışı yerel embedding, anahtar gerekmez).
 - İsteğe bağlı `OPENFDA_API_KEY`: anahtarsız da çalışır, yalnızca günlük istek limiti düşüktür.
 
 ### A6. Başlatın

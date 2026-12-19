@@ -544,3 +544,26 @@ def test_health_ready_database_down(client):
     checks = r.json()["checks"]
     assert checks["database"] == {"ok": False, "error": "ConnectionRefusedError"}
     assert checks["migrations"]["ok"] is False
+
+
+def test_oversized_coach_message_is_not_scanned(client, patient, limits, monkeypatch):
+    """İstek sınırı katmanı şema sınırını aşan mesajda kalıp taraması yapmaz (tek istekle API kilitlenirdi)."""
+    from app.services import guardrails
+
+    scanned = []
+    real = guardrails.check_input
+    monkeypatch.setattr(guardrails, "check_input", lambda m: scanned.append(len(m)) or real(m))
+    r = client.post("/v1/coach/chat", headers=patient[1], json={"message": "göğsüm a b c d " * 50_000})
+    assert r.status_code == 422
+    assert scanned == []
+
+
+def test_safety_messages_do_not_write_unbounded_idempotency_rows(client, patient, db, limits, clock, monkeypatch):
+    from app import platform
+
+    monkeypatch.setattr(platform, "SAFETY_IDEMPOTENCY_LIMIT", 2)
+    for i in range(5):
+        r = client.post("/v1/coach/chat", headers={**patient[1], "Idempotency-Key": f"acil-{i}"},
+                        json={"message": "göğsümde baskı var"})
+        assert r.status_code == 200 and "112" in r.json()["message"]  # güvenlik yanıtı her zaman döner
+    assert db.query(IdempotencyKey).count() == 2

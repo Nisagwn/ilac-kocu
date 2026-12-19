@@ -10,6 +10,7 @@ from app.deps import DB, require_roles
 from app.models import PushSubscription, Role, User
 from app.schemas import PushSubscribeIn, PushTestOut, PushUnsubscribeIn, VapidKeyOut
 from app.services.push import PushSender, send_to_user, webpush_sender
+from app.services.ratelimit import check_rate_limit
 
 router = APIRouter(prefix="/push", tags=["push"])
 
@@ -18,6 +19,7 @@ PatientUser = Annotated[User, Depends(require_roles(Role.patient))]
 # Kullanıcı başına en fazla abonelik (cihaz/tarayıcı). Aşılırsa en eskisi silinir: sınırsız abonelik, deneme
 # bildirimi ve zamanlayıcı gönderimlerini (her biri dış HTTP isteği) kötüye kullanmaya açardı.
 MAX_SUBSCRIPTIONS_PER_USER = 10
+TEST_LIMIT_PER_MINUTE = 5
 
 
 def _not_configured() -> HTTPException:
@@ -77,7 +79,8 @@ def unsubscribe(data: PushUnsubscribeIn, db: DB, user: PatientUser):
 
 @router.post("/test", response_model=PushTestOut)
 def send_test(db: DB, user: PatientUser, sender: Annotated[PushSender, Depends(get_push_sender)]):
-    """Kullanıcının aboneliklerine deneme bildirimi yollar."""
+    """Kullanıcının aboneliklerine deneme bildirimi yollar (her biri dış HTTP isteği: dakikada 5)."""
+    check_rate_limit(f"push-test:user:{user.id}", TEST_LIMIT_PER_MINUTE, 60)
     payload = {"title": "İlaç Koçu", "body": "Bildirimler açık. Doz saatlerinde hatırlatma alacaksınız.",
                "url": "/bugun"}
     sent = send_to_user(db, user.id, payload, sender)

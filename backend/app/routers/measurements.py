@@ -4,10 +4,12 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.deps import DB, CurrentUser, get_patient_for_read, get_patient_for_write
 from app.models import Alert, Measurement, MeasurementType
 from app.pagination import MAX_LIMIT, paginate, set_next_cursor_headers
 from app.schemas import AlertOut, MeasurementCreated, MeasurementIn, MeasurementOut
+from app.services.ratelimit import check_rate_limit
 from app.services.thresholds import evaluate_measurement
 
 router = APIRouter(prefix="/patients/{patient_id}/measurements", tags=["measurements"])
@@ -22,6 +24,7 @@ UNITS = {
 @router.post("", response_model=MeasurementCreated, status_code=status.HTTP_201_CREATED)
 def create_measurement(patient_id: int, data: MeasurementIn, db: DB, user: CurrentUser):
     get_patient_for_write(db, user, patient_id)
+    check_rate_limit(f"measurement:patient:{patient_id}", get_settings().measurements_per_day, 86400)
     m = Measurement(
         patient_id=patient_id, type=data.type, value=data.value, value2=data.value2, unit=UNITS[data.type],
         note=data.note, measured_at=data.measured_at or datetime.now(UTC),
