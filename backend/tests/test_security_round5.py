@@ -95,3 +95,22 @@ def test_redis_reconnects_after_failed_start(monkeypatch):
     now[0] += redis_client.RETRY_SECONDS
     assert isinstance(redis_client.get_redis(), Server)
     redis_client.reset_redis(None)
+
+
+# --- Oturum ---
+
+
+def test_ip_limit_groups_ipv6_by_64_prefix(client, monkeypatch):
+    """Tek abone /64 içinde 2^64 adres kullanabilir: adres değiştirmek giriş sınırını sıfırlamaz."""
+    monkeypatch.setattr("app.routers.auth.client_ip", lambda _r: next(ips))
+    ips = iter([f"2001:db8:1:2::{i}" for i in range(1, 7)] + ["2001:db8:1:3::1"])
+    codes = [_login(client, f"x{i}@example.com").status_code for i in range(7)]
+    assert codes == [401] * 5 + [429] + [401]
+
+
+def test_rate_limit_ip_keeps_ipv4_and_unwraps_mapped():
+    from app.routers.auth import rate_limit_ip
+
+    assert rate_limit_ip("203.0.113.7") == "203.0.113.7"
+    assert rate_limit_ip("::ffff:203.0.113.7") == "203.0.113.7"
+    assert rate_limit_ip("testclient") == "testclient"
