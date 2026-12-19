@@ -29,3 +29,9 @@ def test_db_errors_do_not_contain_parameters():
     with pytest.raises(SQLAlchemyError) as exc, engine.connect() as conn:
         conn.execute(text("INSERT INTO olmayan_tablo VALUES (:m)"), {"m": "göğsümde baskı var"})
     assert "göğsümde" not in str(exc.value)
+
+
+def test_api_image_disables_uvicorn_access_log():
+    """Uvicorn erişim logu sorgu dizesini (?q=... sağlık verisi) yazar; uygulamanın kendi logu yazmaz."""
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    assert '"--no-access-log"' in dockerfile
