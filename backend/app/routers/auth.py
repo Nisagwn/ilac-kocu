@@ -19,6 +19,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, TokenPayload, is_disabled_demo_account
@@ -97,6 +98,20 @@ def client_ip(request: Request) -> str:
     return peer
 
 
+def rate_limit_ip(ip: str) -> str:
+    """İstek sınırı anahtarındaki adres. IPv6'da tek abone en az bir /64 alır ve içinde dilediği kadar adres
+    üretebilir; bu yüzden /64 tek istemci sayılır. IPv4 (ve IPv4 eşlemeli IPv6) olduğu gibi kullanılır."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 4:
+        return ip
+    if addr.ipv4_mapped is not None:
+        return str(addr.ipv4_mapped)
+    return str(ipaddress.ip_network((int(addr), 64), strict=False))
+
+
 # --- Token üretimi ---
 
 
@@ -144,6 +159,10 @@ def _unverified() -> HTTPException:
     return HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")
 
 
+def _email_taken() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Bu e-posta ile kayıtlı bir kullanıcı var")
+
+
 def _invalid_refresh() -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, "Oturum yenilenemedi, lütfen tekrar giriş yapın")
 
@@ -154,16 +173,20 @@ def _invalid_refresh() -> HTTPException:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(data: RegisterIn, db: DB, request: Request):
     s = get_settings()
-    check_rate_limit(f"register:ip:{client_ip(request)}", s.register_ip_limit, s.register_ip_window_seconds)
+    check_rate_limit(f"register:ip:{rate_limit_ip(client_ip(request))}", s.register_ip_limit, s.register_ip_window_seconds)
     if db.scalar(select(User).where(User.email == data.email.lower())):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Bu e-posta ile kayıtlı bir kullanıcı var")
+        raise _email_taken()
 
     user = User(
         email=data.email.lower(), password_hash=hash_password(data.password),
         full_name=data.full_name, role=data.role,
     )
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:  # aynı e-postayla eşzamanlı kayıt önce tamamlandı
+        db.rollback()
+        raise _email_taken() from None
     # Hekim hesabı burada açılamaz (RegisterIn reddeder): yönetici app/scripts/provision_clinician.py ile açar
     if data.role == Role.patient:
         db.add(Patient(
@@ -180,7 +203,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request
     s = get_settings()
     email = form.username.strip().lower()
     # Parola denetiminden ÖNCE sayılır: başarılı/başarısız her deneme sınıra dahildir
-    check_rate_limit(f"login:ip:{client_ip(request)}", s.login_ip_limit, s.login_ip_window_seconds)
+    check_rate_limit(f"login:ip:{rate_limit_ip(client_ip(request))}", s.login_ip_limit, s.login_ip_window_seconds)
     check_rate_limit(f"login:email:{email}", s.login_email_limit, s.login_email_window_seconds)
     user = db.scalar(select(User).where(User.email == email))
     # Kullanıcı yoksa da bcrypt çalışır: yanıt süresinden e-postanın kayıtlı olup olmadığı anlaşılmasın
@@ -235,8 +258,11 @@ def logout(
     deny_jti(payload["jti"], float(payload["exp"]))
     if data is not None and data.refresh_token:
         rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(data.refresh_token)))
-        if rt is not None and rt.user_id == user.id and rt.revoked_at is None:
-            rt.revoked_at = datetime.now(UTC)
+        if rt is not None and rt.user_id == user.id:
+            if rt.revoked_at is None:
+                rt.revoked_at = datetime.now(UTC)
+            else:  # token başkasınca döndürülmüş: /refresh'teki gibi çalınma sayılır, zincirin tamamı kapanır
+                _revoke_all(db, user.id)
             db.commit()
 
 

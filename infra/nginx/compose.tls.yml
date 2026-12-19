@@ -4,6 +4,10 @@ services:
   nginx:
     ports:
       - "${HTTPS_PORT:-443}:443"
+    environment:
+      NGINX_HTTPS_PORT: ${HTTPS_PORT:-443}
     volumes:
+      # :80 artık uygulamayı sunmaz, HTTPS'e yönlendirir
+      - ./infra/nginx/http-redirect.conf.template:/etc/nginx/templates/http.conf.template:ro
       - ./infra/nginx/tls.conf:/etc/nginx/conf.d/tls.conf:ro
       - ./infra/nginx/certs:/etc/nginx/certs:ro

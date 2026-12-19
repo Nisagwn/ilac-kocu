@@ -97,6 +97,12 @@ class AddCaregiverIn(BaseModel):
     caregiver_email: EmailStr
 
 
+class CaregiverOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+
+
 class PatientSummaryOut(BaseModel):
     """Hekim dashboard'u hasta listesi satırı."""
 

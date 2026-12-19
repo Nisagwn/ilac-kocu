@@ -17,8 +17,11 @@ from threading import Lock
 
 import bcrypt
 import jwt
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.models import RefreshToken
 from app.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,14 @@ def new_refresh_token() -> str:
 
 def hash_refresh_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def purge_expired_refresh_tokens(db: Session) -> int:
+    """Süresi dolan yenileme token'larını siler (zamanlayıcı); silinen sayı. İptal edilmiş ama süresi dolmamış
+    token'lar kalır: tekrar kullanım (çalınma) tespiti onlara dayanır."""
+    result = db.execute(delete(RefreshToken).where(RefreshToken.expires_at <= datetime.now(UTC)))
+    db.commit()
+    return result.rowcount or 0
 
 
 # --- JWT iptal listesi (çıkış yapılmış erişim token'ları) ---
