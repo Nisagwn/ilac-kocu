@@ -142,3 +142,16 @@ def test_concurrent_registration_returns_409(client, db, monkeypatch):
         "email": "yaris@example.com", "password": PW, "full_name": "Sonra Gelen", "role": "caregiver"})
     assert r.status_code == 409
     assert db.scalar(select(func.count()).select_from(User)) == 1
+
+
+def test_expired_refresh_tokens_are_purged(client, db, patient):
+    from app.security import purge_expired_refresh_tokens
+
+    raw = _login(client, "ayse@example.com").json()["refresh_token"]
+    expired = db.scalars(select(RefreshToken).order_by(RefreshToken.id)).first()
+    expired.expires_at = datetime.now(UTC) - timedelta(days=1)
+    db.commit()
+    assert purge_expired_refresh_tokens(db) == 1
+    # Süresi dolmamış token (tekrar kullanım tespiti için iptal edilmiş olanlar da) kalır
+    assert client.post("/auth/refresh", json={"refresh_token": raw}).status_code == 200
+    assert purge_expired_refresh_tokens(db) == 0
