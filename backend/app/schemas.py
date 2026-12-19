@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.models import DoseStatus, MeasurementType, Role, Severity
 from app.services.push import is_allowed_endpoint
@@ -72,12 +73,20 @@ class PatientOut(ORM):
     clinician_id: int | None
 
 
+def _not_null(value):
+    """Kısmi güncellemede alan gönderilmeyebilir ama zorunlu sütuna açıkça null yazılamaz (500 yerine 422)."""
+    if value is None:
+        raise ValueError("Bu alan boş olamaz")
+    return value
+
+
 class PatientUpdate(BaseModel):
     birth_year: int | None = Field(default=None, ge=1900)
     has_diabetes: bool | None = None
     has_hypertension: bool | None = None
 
     _birth_year = field_validator("birth_year")(_not_future_year)
+    _required = field_validator("has_diabetes", "has_hypertension")(_not_null)
 
 
 class AssignClinicianIn(BaseModel):
@@ -105,8 +114,18 @@ class PatientSummaryOut(BaseModel):
 
 
 # ---------- Medications ----------
+def _naive_time(value: time) -> time:
+    """İlaç saati hastanın yerel saatidir; dilim bilgisi yerel saatle karşılaştırmayı bozar (500)."""
+    if value.tzinfo is not None:
+        raise ValueError("İlaç saati saat dilimi içermemeli (ör. 08:00)")
+    return value
+
+
+NaiveTime = Annotated[time, AfterValidator(_naive_time)]
+
+
 class ScheduleIn(BaseModel):
-    time_of_day: time
+    time_of_day: NaiveTime
     days_of_week: str = Field(default="1234567", pattern=r"^[1-7]{1,7}$")
 
     @field_validator("days_of_week")
@@ -150,6 +169,8 @@ class MedicationUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=MAX_NOTE)
     active: bool | None = None
     schedules: list[ScheduleIn] | None = Field(default=None, max_length=MAX_SCHEDULES)
+
+    _required = field_validator("name")(_not_null)
 
 
 class MedicationOut(ORM):
@@ -280,8 +301,11 @@ class AlertOut(ORM):
 
 
 # ---------- Coach ----------
+MAX_COACH_MESSAGE = 2000
+
+
 class ChatIn(BaseModel):
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=MAX_COACH_MESSAGE)
 
     @field_validator("message")
     @classmethod

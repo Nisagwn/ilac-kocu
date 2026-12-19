@@ -36,9 +36,15 @@ def _resolve_patient(db, user: User, patient_id: int | None) -> Patient:
 def _as_datetime(value: date | datetime, *, end: bool) -> datetime:
     """Sorgu sınırını UTC'ye çevirir. Yalnız tarih verilirse yerel günün başı / sonu; saat dilimsiz zaman UTC."""
     if isinstance(value, datetime):
-        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
+        try:
+            return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
+        except OverflowError:  # ör. 9999-12-31T23:59:59-05:00
+            raise HTTPException(422, "Tarih aralık dışında") from None
     local = datetime.combine(value, time.max if end else time.min, tzinfo=ZoneInfo(get_settings().timezone))
-    return local.astimezone(UTC)
+    try:
+        return local.astimezone(UTC)
+    except OverflowError:
+        raise HTTPException(422, "Tarih aralık dışında") from None
 
 
 @router.get("/medications", response_model=list[MedicationOut])
