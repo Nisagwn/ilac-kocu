@@ -387,3 +387,22 @@ def test_account_lookup_endpoints_are_rate_limited(client, patient):
         assert r.status_code == 404
     r = client.post("/patients/me/caregivers", headers=h, json={"caregiver_email": "yakin@example.com"})
     assert r.status_code == 429 and "Retry-After" in r.headers
+
+
+def test_patient_record_limits(client, patient, monkeypatch):
+    """Döngüyle kayıt yazan hasta hekim panosunu ve uyarı listesini dolduramaz."""
+    from app.config import get_settings
+
+    s = get_settings()
+    base = f"/patients/{patient[0]['patient_id']}"
+    monkeypatch.setattr(s, "max_medications_per_patient", 2)
+    codes = [client.post(f"{base}/medications", headers=patient[1], json={"name": f"X{i}"}).status_code
+             for i in range(3)]
+    assert codes == [201, 201, 422]
+    monkeypatch.setattr(s, "medication_changes_per_day", 3)
+    assert client.post(f"{base}/medications", headers=patient[1], json={"name": "Y"}).status_code == 429
+
+    monkeypatch.setattr(s, "measurements_per_day", 2)
+    body = {"type": "glucose_fasting", "value": 400}
+    codes = [client.post(f"{base}/measurements", headers=patient[1], json=body).status_code for _ in range(3)]
+    assert codes == [201, 201, 429]

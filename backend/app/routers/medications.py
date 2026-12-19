@@ -2,13 +2,14 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, get_patient_for_read, get_patient_for_write
 from app.models import DoseLog, DrugCatalog, Medication, MedicationSchedule
 from app.schemas import MedicationIn, MedicationOut, MedicationUpdate
 from app.services import drug_catalog
+from app.services.ratelimit import check_rate_limit
 
 router = APIRouter(prefix="/patients/{patient_id}/medications", tags=["medications"])
 
@@ -29,6 +30,10 @@ def _link_catalog(db, med: Medication, catalog_id: int | None, *, explicit: bool
         drug_catalog.apply_catalog(med, None)
     else:
         drug_catalog.apply_catalog(med, drug_catalog.find_exact(db, med.name))
+
+
+def _check_change_limit(patient_id: int) -> None:
+    check_rate_limit(f"medication-change:patient:{patient_id}", get_settings().medication_changes_per_day, 86400)
 
 
 def _get_med(db, patient_id: int, med_id: int, *, lock: bool = False) -> Medication:
@@ -99,6 +104,10 @@ def list_medications(patient_id: int, db: DB, user: CurrentUser, include_inactiv
 @router.post("", response_model=MedicationOut, status_code=status.HTTP_201_CREATED)
 def create_medication(patient_id: int, data: MedicationIn, db: DB, user: CurrentUser):
     get_patient_for_write(db, user, patient_id)
+    _check_change_limit(patient_id)
+    count = db.scalar(select(func.count()).select_from(Medication).where(Medication.patient_id == patient_id))
+    if count >= get_settings().max_medications_per_patient:
+        raise HTTPException(422, "En fazla ilaç sayısına ulaşıldı")
     med = Medication(patient_id=patient_id, **data.model_dump(exclude={"schedules", "catalog_id"}))
     today = _local_now().date()
     med.schedules = [
@@ -121,6 +130,7 @@ def get_medication(patient_id: int, med_id: int, db: DB, user: CurrentUser):
 @router.patch("/{med_id}", response_model=MedicationOut)
 def update_medication(patient_id: int, med_id: int, data: MedicationUpdate, db: DB, user: CurrentUser):
     get_patient_for_write(db, user, patient_id)
+    _check_change_limit(patient_id)
     med = _get_med(db, patient_id, med_id, lock=True)
     if "active" in data.model_fields_set and data.active is None:
         raise HTTPException(422, "İlaç durumu boş olamaz")
