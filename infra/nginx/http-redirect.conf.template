@@ -1,0 +1,17 @@
+# TLS açıkken :80 yalnızca HTTPS'e yönlendirir; aksi halde parola ve sağlık verisi şifresiz de gönderilebilirdi.
+# compose.tls.yml bu şablonu bağlar; nginx imajı açılışta conf.d/http.conf olarak üretir (uygulamayı sunan sürümün yerine).
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # 308: yöntem ve gövde korunur
+    location / {
+        return 308 https://$host:${NGINX_HTTPS_PORT}$request_uri;
+    }
+}
