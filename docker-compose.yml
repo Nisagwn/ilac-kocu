@@ -107,7 +107,7 @@ services:
       # least_conn ile dağılır. Tarayıcı yalnızca nginx:80 → web ile konuşur.
       API_URL: http://nginx:8081
       # Giriş ekranındaki demo hesap düğmeleri yalnızca yerel demoda (backend ile aynı DEMO_MODE)
-      DEMO_MODE: false
+      DEMO_MODE: ${DEMO_MODE:-false}
       # Next.js keep-alive süresi nginx upstream keepalive_timeout'tan (30 sn) uzun olmalı
       KEEP_ALIVE_TIMEOUT: "65000"
     expose: ["3000"]
