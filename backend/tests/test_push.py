@@ -290,3 +290,18 @@ def test_stored_disallowed_endpoint_is_never_called(client, db, patient):
     assert send_to_user(db, user["id"], {"title": "x"}, fake) == 0
     db.commit()
     assert fake.calls == [] and db.query(PushSubscription).count() == 0
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://127.0.0.1\\.fcm.googleapis.com/x",  # HTTP istemcisi 127.0.0.1'e bağlanırdı
+    "https://evil.example\\.push.apple.com/x",
+    "https://evil.example%2f.push.apple.com/x",
+    "https://evil.example\t.push.apple.com/x",
+    "https://a b.push.apple.com/x",
+    "https://fcm.googleapis.com/x\r\nHost: evil.example",
+])
+def test_endpoint_parser_differential_is_rejected(client, patient, endpoint):
+    """URL ayrıştırıcı ile HTTP istemcisinin farklı ana makine gördüğü adresler (SSRF) kabul edilmez."""
+    r = client.post("/push/subscribe", headers=patient[1],
+                    json={"endpoint": endpoint, "keys": {"p256dh": "k", "auth": "a"}})
+    assert r.status_code == 422
