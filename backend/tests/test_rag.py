@@ -291,3 +291,29 @@ def test_education_list_and_search_endpoints(client, patient, seeded):
     assert client.get("/education/search", params={"q": "futbol maçı skoru"}, headers=h).json() == []
     filtered = client.get("/education/search", params={"q": "ölçüm", "tags": "hipertansiyon"}, headers=h).json()
     assert filtered and all("tansiyon" in f["title"].lower() for f in filtered)
+
+
+def test_voyage_requires_processing_consent_and_masks_query(monkeypatch):
+    """Anahtar tek başına hasta metnini dışarı göndermeye yetmez; gönderilen sorguda kimlik maskelenir."""
+    import json
+
+    from app.config import get_settings
+    from app.services.rag.embeddings import get_provider
+
+    s = get_settings()
+    monkeypatch.setattr(s, "embedding_provider", "voyage")
+    monkeypatch.setattr(s, "voyage_api_key", "k")
+    monkeypatch.setattr(s, "llm_processing_enabled", False)
+    assert isinstance(get_provider(), LocalHashEmbedding)
+    monkeypatch.setattr(s, "llm_processing_enabled", True)
+    assert isinstance(get_provider(), VoyageEmbedding)
+
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content)["input"][0])
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [1.0] * 512}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        VoyageEmbedding("k", client=c).embed_query("ayse@example.com 0532 123 45 67 şekerim yüksek")
+    assert "example.com" not in sent[0] and "532" not in sent[0] and "şekerim yüksek" in sent[0]

@@ -29,6 +29,7 @@ import httpx
 
 from app.config import get_settings
 from app.services.guardrails import normalize
+from app.services.llm.privacy import redact_for_llm
 from app.services.rag.vector_type import EMBEDDING_DIM
 
 log = logging.getLogger(__name__)
@@ -231,7 +232,7 @@ class VoyageEmbedding:
         return out
 
     def embed_query(self, text: str) -> list[float]:
-        return self._call([text], "query")[0]
+        return self._call([redact_for_llm(text)], "query")[0]  # sorgu hasta mesajı olabilir: kimlik maskelenir
 
 
 class FastEmbedEmbedding:
@@ -309,9 +310,11 @@ def get_provider() -> EmbeddingProvider:
     s = get_settings()
     provider = (s.embedding_provider or "local").lower()
     if provider == "voyage":
-        if s.voyage_api_key:
+        # Arama sorgusu hastanın koç mesajı olabilir: LLM ile aynı açık dağıtım onayı olmadan dışarı gitmez
+        if s.voyage_api_key and s.llm_processing_enabled:
             return VoyageEmbedding(s.voyage_api_key, s.voyage_model)
-        log.warning("EMBEDDING_PROVIDER=voyage ama VOYAGE_API_KEY yok; yerel embedding kullanılıyor")
+        log.warning("EMBEDDING_PROVIDER=voyage için VOYAGE_API_KEY ve LLM_PROCESSING_ENABLED=true gerekir; "
+                    "yerel embedding kullanılıyor")
     elif provider == "fastembed":
         return _fastembed_provider(s.fastembed_model, s.fastembed_cache_dir)
     return LocalHashEmbedding()
