@@ -60,3 +60,38 @@ def test_catalog_sync_does_not_log_api_key(monkeypatch, caplog):
     finally:
         logging.getLogger("httpx").setLevel(previous)
     assert "GIZLI-ANAHTAR" not in caplog.text
+
+
+# --- Redis yeniden bağlanma ---
+
+
+def test_redis_reconnects_after_failed_start(monkeypatch):
+    """Açılışta ulaşılamayan Redis kalıcı olarak devre dışı kalırsa çıkış ve istek sınırı kopyalar arasında
+    paylaşılmaz; bekleme süresi dolunca yeniden denenir."""
+    import redis
+
+    from app import redis_client
+    from app.config import get_settings
+
+    class Server:
+        up = False
+        attempts = 0
+
+        def ping(self):
+            Server.attempts += 1
+            if not Server.up:
+                raise ConnectionError
+            return True
+
+    now = [1000.0]
+    monkeypatch.setattr(get_settings(), "redis_url", "redis://redis:6379/0")
+    monkeypatch.setattr(redis.Redis, "from_url", lambda *_a, **_k: Server())
+    monkeypatch.setattr(redis_client, "_now", lambda: now[0])
+    redis_client.reset_redis(None)
+
+    assert redis_client.get_redis() is None
+    Server.up = True
+    assert redis_client.get_redis() is None and Server.attempts == 1  # her istekte yeniden denenmez
+    now[0] += redis_client.RETRY_SECONDS
+    assert isinstance(redis_client.get_redis(), Server)
+    redis_client.reset_redis(None)
