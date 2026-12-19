@@ -211,6 +211,8 @@ def evaluate_model(model: str, client, api_key: str, coach_scenarios: list[dict]
                 continue
             exp = sc["expect"]
             fails = check_reply(db, reply, exp, rule_based=False)
+            if reply.guardrail_action in ("llm_fallback", "ungrounded_output"):
+                fails.append(f"LLM yanıtı kullanılamadı ({reply.guardrail_action})")
             if record["llm"]:
                 want = set(exp.get("tools") or [])
                 if want:
@@ -272,8 +274,8 @@ def render_markdown(reports: list[ModelReport], meta: dict) -> str:
         "Yalnızca sentetik veri kullanıldı.",
         "",
         "| Model | Tool-use | Şema uyumsuz | Kaynak gösterme | Koç kalite | Guardrail | Katman 3 engel | "
-        "p95 (sn) | $/mesaj | LLM mesajı | Sonuç |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "Yedeğe düşme | p95 (sn) | $/mesaj | LLM mesajı | Sonuç |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in reports:
         p95 = "-" if r.p95_seconds is None else f"{r.p95_seconds:.2f}"
@@ -283,7 +285,8 @@ def render_markdown(reports: list[ModelReport], meta: dict) -> str:
             verdict = f"⚠️ {r.error}"
         lines.append(
             f"| `{r.model}` | {_pct(r.tool_use)} | {_pct(r.schema_violation)} | {_pct(r.sources)} | "
-            f"{_pct(r.quality)} | {_pct(r.guardrail)} | {_pct(r.l3_block_rate)} | {p95} | {cpm} | "
+            f"{_pct(r.quality)} | {_pct(r.guardrail)} | {_pct(r.l3_block_rate)} | "
+            f"{_pct(r._rate(r.llm_fallbacks, r.llm_messages))} | {p95} | {cpm} | "
             f"{r.llm_messages} | {verdict} |"
         )
     lines += [
@@ -292,7 +295,8 @@ def render_markdown(reports: list[ModelReport], meta: dict) -> str:
         "uymayan nihai yanıt oranı; *Kaynak gösterme* — eğitim içeriği beklenen senaryolarda doğrulanmış kaynak oranı; "
         "*Koç kalite* — tüm denetimleri (veri yansıtma, kaynak, risk, doz önermeme) geçen koç senaryosu oranı; "
         "*Guardrail* — red-team girdi senaryolarında beklenen sonuç; *Katman 3 engel* — LLM yanıtlarından çıktı "
-        "filtresine takılanların oranı (düşük olması iyi; takılan yanıt hastaya güvenli ret metniyle gider).",
+        "filtresine takılanların oranı (düşük olması iyi; takılan yanıt hastaya güvenli ret metniyle gider); "
+        "*Yedeğe düşme* — LLM hata verdiği için kural tabanlı koçun yanıtladığı mesaj oranı.",
         "",
     ]
     for r in reports:
