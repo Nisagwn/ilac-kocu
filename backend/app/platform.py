@@ -35,6 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.db import get_db
 from app.models import IdempotencyKey
+from app.schemas import MAX_COACH_MESSAGE
 from app.security import decode_token, is_jti_denied
 from app.services import ratelimit
 
@@ -166,17 +167,20 @@ class DeprecationMiddleware:
 
 # ---------------------------------------------------------------- istek sınırı
 _COACH_PATHS = {"/coach/chat", "/coach/jobs"}
+SAFETY_IDEMPOTENCY_LIMIT = 30  # sınırdan muaf acil mesajlar için dakikada saklanan Idempotency-Key kaydı
 
 
 def _is_safety_message(body: bytes) -> bool:
-    """Acil belirti / kendine zarar mesajı mı? (bu mesajlar asla sınırlanmaz)"""
+    """Acil belirti / kendine zarar mesajı mı? (bu mesajlar asla sınırlanmaz)
+
+    Şema sınırını aşan mesaj taranmaz (rota zaten 422 döner): 1 MB'lık metinde kalıp taraması ~10 sn sürerdi."""
     from app.services import guardrails as gr
 
     try:
         message = json.loads(body).get("message")
     except Exception:
         return False
-    if not isinstance(message, str):
+    if not isinstance(message, str) or len(message) > MAX_COACH_MESSAGE:
         return False
     return gr.check_input(message).action in (gr.Action.emergency, gr.Action.self_harm)
 
@@ -207,7 +211,13 @@ class RateLimitMiddleware:
                 await _send_json(send, 413, {"detail": "İstek gövdesi çok büyük"})
                 return
             receive = _replay_receive(body, receive)
-            if _is_safety_message(body):
+            # Kalıp taraması işlemci yoğun: olay döngüsünde koşarsa süreçteki tüm istekleri bekletir
+            if await run_in_threadpool(_is_safety_message, body):
+                res = await run_in_threadpool(ratelimit.hit, f"user:{uid}:coach-safety", SAFETY_IDEMPOTENCY_LIMIT, 60)
+                if not res.allowed:
+                    # Yanıt yine döner; yalnızca anahtar kaydı yazılmaz (döngüyle sınırsız satır oluşmasın)
+                    headers = [(k, v) for k, v in scope.get("headers") or [] if k != b"idempotency-key"]
+                    scope = {**scope, "headers": headers}
                 await self.app(scope, receive, send)
                 return
         else:
