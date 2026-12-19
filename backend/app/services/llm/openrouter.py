@@ -130,7 +130,10 @@ def build_payload(settings: Settings, **kwargs) -> dict:
         if choice in ("none", "auto"):
             payload["tool_choice"] = choice
     fmt = ((kwargs.get("output_config") or {}).get("format")) or {}
-    if fmt.get("type") == "json_schema":
+    # Araçlar açıkken biçim zorlanmaz: birçok OpenRouter sağlayıcısı zorlanan JSON'u araç çağrısının yerine
+    # koyar ve model hastanın verisine hiç bakmadan yanıt yazar. Gerekirse JSON ayrı istenir (bkz. complete).
+    tools_open = bool(payload.get("tools")) and payload.get("tool_choice") != "none"
+    if fmt.get("type") == "json_schema" and not tools_open:
         payload["response_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "response", "strict": True, "schema": fmt["schema"]},
@@ -175,6 +178,24 @@ def convert_response(data: dict) -> SimpleNamespace:
     return SimpleNamespace(content=blocks, stop_reason=stop, usage=usage, model=data.get("model"))
 
 
+def _has_json_object(content: list, required: list[str]) -> bool:
+    """Metinde, istenen alanların tamamını taşıyan bir JSON nesnesi var mı (kod bloğu / ek metin olabilir)?"""
+    text = _text_of_blocks([{"type": b.type, "text": getattr(b, "text", "")} for b in content])
+    try:
+        data = json.loads(text[text.find("{"):text.rfind("}") + 1])
+    except json.JSONDecodeError:
+        return False
+    return isinstance(data, dict) and all(k in data for k in required)
+
+
+def _merge_usage(first: SimpleNamespace, second: SimpleNamespace) -> SimpleNamespace:
+    """İki çağrının kullanımını toplar; biri maliyet bildirmediyse toplam da bildirilmemiş sayılır."""
+    fields = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    total = {f: getattr(first, f) + getattr(second, f) for f in fields}
+    costs = (first.cost, second.cost)
+    return SimpleNamespace(**total, cost=None if None in costs else sum(costs))
+
+
 class _Messages:
     def __init__(self, client: "OpenRouterClient"):
         self._client = client
@@ -202,6 +223,21 @@ class OpenRouterClient:
 
     def complete(self, **kwargs) -> SimpleNamespace:
         payload = build_payload(self.settings, **kwargs)
+        resp = self._send(payload)
+        fmt = ((kwargs.get("output_config") or {}).get("format")) or {}
+        if fmt.get("type") != "json_schema" or "response_format" in payload or resp.stop_reason != "end_turn":
+            return resp
+        if _has_json_object(resp.content, fmt["schema"].get("required", [])):
+            return resp
+        # Model araç turunu düz metinle bitirdi: aynı konuşma, araçlar kapalı ve JSON şeması zorunlu
+        try:
+            final = self._send(build_payload(self.settings, **{**kwargs, "tool_choice": {"type": "none"}}))
+        except (OpenRouterError, httpx.HTTPError):
+            return resp  # ilk çağrının kullanımı kaybolmasın; şema dışı metin çağıranda yedeğe düşer
+        final.usage = _merge_usage(resp.usage, final.usage)
+        return final
+
+    def _send(self, payload: dict) -> SimpleNamespace:
         for attempt in range(RATE_LIMIT_RETRIES + 1):
             resp = self._http.post("/chat/completions", json=payload)
             if resp.status_code == 429:
