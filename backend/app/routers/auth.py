@@ -249,8 +249,11 @@ def logout(
     deny_jti(payload["jti"], float(payload["exp"]))
     if data is not None and data.refresh_token:
         rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(data.refresh_token)))
-        if rt is not None and rt.user_id == user.id and rt.revoked_at is None:
-            rt.revoked_at = datetime.now(UTC)
+        if rt is not None and rt.user_id == user.id:
+            if rt.revoked_at is None:
+                rt.revoked_at = datetime.now(UTC)
+            else:  # token başkasınca döndürülmüş: /refresh'teki gibi çalınma sayılır, zincirin tamamı kapanır
+                _revoke_all(db, user.id)
             db.commit()
 
 

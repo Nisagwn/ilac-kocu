@@ -114,3 +114,13 @@ def test_rate_limit_ip_keeps_ipv4_and_unwraps_mapped():
     assert rate_limit_ip("203.0.113.7") == "203.0.113.7"
     assert rate_limit_ip("::ffff:203.0.113.7") == "203.0.113.7"
     assert rate_limit_ip("testclient") == "testclient"
+
+
+def test_logout_with_already_rotated_token_revokes_the_chain(client, db, patient):
+    """Çalınan yenileme token'ı saldırganca döndürülmüşse kurbanın çıkışı saldırganın zincirini de kapatır."""
+    victim = _login(client, "ayse@example.com").json()
+    thief = client.post("/auth/refresh", json={"refresh_token": victim["refresh_token"]}).json()
+    r = client.post("/auth/logout", headers={"Authorization": f"Bearer {victim['access_token']}"},
+                    json={"refresh_token": victim["refresh_token"]})
+    assert r.status_code == 204
+    assert client.post("/auth/refresh", json={"refresh_token": thief["refresh_token"]}).status_code == 401
