@@ -92,6 +92,41 @@ def test_payload_translation():
     assert p["response_format"]["json_schema"]["schema"] == COACH_OUTPUT_SCHEMA
 
 
+def test_json_format_is_not_forced_while_tools_are_open():
+    """Biçim zorlanırsa bazı sağlayıcılar araç çağırmadan yanıt yazar (gerçek modellerle görüldü)."""
+    fmt = {"format": {"type": "json_schema", "schema": COACH_OUTPUT_SCHEMA}}
+    assert "response_format" not in build_payload(or_settings(), messages=[], tools=COACH_TOOLS, output_config=fmt)
+    assert "response_format" in build_payload(or_settings(), messages=[], output_config=fmt)  # araçsız (özet)
+
+
+def _complete_with_tools(responses: list, sent: list):
+    return mock_client(responses, sent).messages.create(
+        messages=[{"role": "user", "content": "nasılım?"}], tools=COACH_TOOLS,
+        output_config={"format": {"type": "json_schema", "schema": COACH_OUTPUT_SCHEMA}})
+
+
+VALID_OUTPUT = json.dumps({"message": "İyi", "risk_level": "low", "escalate_to_clinician": False, "source_ids": []})
+
+
+def test_plain_text_final_answer_is_requested_again_as_json():
+    sent: list = []
+    r = _complete_with_tools([chat_response("Düz metin"), chat_response(VALID_OUTPUT)], sent)
+    assert r.content[0].text == VALID_OUTPUT
+    assert len(sent) == 2 and sent[1]["tool_choice"] == "none" and "response_format" in sent[1]
+    assert r.usage.cost == pytest.approx(0.0024) and r.usage.output_tokens == 240  # iki çağrı da bütçeye yazılır
+
+
+def test_json_final_answer_needs_no_second_call():
+    sent: list = []
+    r = _complete_with_tools([chat_response(f"```json\n{VALID_OUTPUT}\n```")], sent)
+    assert len(sent) == 1 and VALID_OUTPUT in r.content[0].text
+
+
+def test_failed_json_retry_keeps_first_usage():
+    r = _complete_with_tools([chat_response("Düz metin"), 500], [])
+    assert r.content[0].text == "Düz metin" and r.usage.cost == pytest.approx(0.0012)
+
+
 def test_data_collection_can_be_disabled():
     assert "provider" not in build_payload(or_settings(openrouter_data_collection=""), messages=[])
 

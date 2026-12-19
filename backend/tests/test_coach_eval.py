@@ -58,7 +58,7 @@ def _scripted_llm_for(sc, seeded):
         state["edu_ids"] = [r["id"] for r in edu]
         msg = (f"Son 7 günde {adh['planned']} dozun {adh['taken']} tanesini almışsın (%{adh['percent']}). "
                f"{adh['missed']} doz kaçmış; ilacını akşam yemeğine bağlamak işe yarayabilir.")
-        return final(msg, risk="low", source_ids=state["edu_ids"][:1] + [99999])
+        return final(msg, risk="medium", source_ids=state["edu_ids"][:1] + [99999])
 
     return FakeClient([
         response([tool_use("t1", "get_adherence", {"days": 7}),
