@@ -19,6 +19,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser, TokenPayload, is_disabled_demo_account
@@ -158,6 +159,10 @@ def _unverified() -> HTTPException:
     return HTTPException(status.HTTP_403_FORBIDDEN, "Hekim hesabı doğrulanmamış")
 
 
+def _email_taken() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "Bu e-posta ile kayıtlı bir kullanıcı var")
+
+
 def _invalid_refresh() -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, "Oturum yenilenemedi, lütfen tekrar giriş yapın")
 
@@ -170,14 +175,18 @@ def register(data: RegisterIn, db: DB, request: Request):
     s = get_settings()
     check_rate_limit(f"register:ip:{rate_limit_ip(client_ip(request))}", s.register_ip_limit, s.register_ip_window_seconds)
     if db.scalar(select(User).where(User.email == data.email.lower())):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Bu e-posta ile kayıtlı bir kullanıcı var")
+        raise _email_taken()
 
     user = User(
         email=data.email.lower(), password_hash=hash_password(data.password),
         full_name=data.full_name, role=data.role,
     )
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:  # aynı e-postayla eşzamanlı kayıt önce tamamlandı
+        db.rollback()
+        raise _email_taken() from None
     # Hekim hesabı burada açılamaz (RegisterIn reddeder): yönetici app/scripts/provision_clinician.py ile açar
     if data.role == Role.patient:
         db.add(Patient(

@@ -124,3 +124,21 @@ def test_logout_with_already_rotated_token_revokes_the_chain(client, db, patient
                     json={"refresh_token": victim["refresh_token"]})
     assert r.status_code == 204
     assert client.post("/auth/refresh", json={"refresh_token": thief["refresh_token"]}).status_code == 401
+
+
+def test_concurrent_registration_returns_409(client, db, monkeypatch):
+    """Aynı e-postayla eşzamanlı iki kayıt: ikincisi 500 (ve loglarda e-posta) yerine 409 alır."""
+    from app.routers import auth
+
+    real = auth.hash_password
+
+    def other_request_wins(password):
+        db.add(User(email="yaris@example.com", password_hash="x", full_name="Önce Gelen", role=Role.caregiver))
+        db.commit()
+        return real(password)
+
+    monkeypatch.setattr(auth, "hash_password", other_request_wins)
+    r = client.post("/auth/register", json={
+        "email": "yaris@example.com", "password": PW, "full_name": "Sonra Gelen", "role": "caregiver"})
+    assert r.status_code == 409
+    assert db.scalar(select(func.count()).select_from(User)) == 1
