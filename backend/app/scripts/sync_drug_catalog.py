@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None, session_factory=SessionLocal) -> int:
     parser.add_argument("--sleep", type=float, default=0.3, help="istekler arası bekleme (sn)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # INFO düzeyinde URL'yi api_key ile birlikte yazar
 
     db = session_factory()
     try:

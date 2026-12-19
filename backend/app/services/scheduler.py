@@ -4,6 +4,7 @@
 - dose_reminders      : her dakika doz hatırlatması (REMINDERS_ENABLED + VAPID anahtarları gerekir)
 - weekly_summaries    : her pazartesi 07:00 haftalık özet üretimi + hekim bildirimi (WEEKLY_SUMMARY_*)
 - idempotency_purge   : her gün 03:30 süresi dolan Idempotency-Key kayıtlarının temizliği
+- refresh_token_purge : her gün 03:40 süresi dolan yenileme token'larının temizliği
 
 Her iş kendi veritabanı oturumunu açar; hata loglanır, zamanlayıcıyı durdurmaz.
 """
@@ -69,6 +70,17 @@ def run_idempotency_purge() -> None:
     _with_session("idempotency_purge", job)
 
 
+def run_refresh_token_purge() -> None:
+    from app.security import purge_expired_refresh_tokens
+
+    def job(db):
+        n = purge_expired_refresh_tokens(db)
+        if n:
+            log.info("%s süresi dolmuş yenileme token'ı silindi", n)
+
+    _with_session("refresh_token_purge", job)
+
+
 def scheduled_jobs(settings: Settings) -> list[JobSpec]:
     jobs: list[JobSpec] = []
     if settings.reminders_enabled and settings.vapid_configured:
@@ -78,6 +90,7 @@ def scheduled_jobs(settings: Settings) -> list[JobSpec]:
             "day_of_week": settings.weekly_summary_day_of_week, "hour": settings.weekly_summary_hour,
             "minute": settings.weekly_summary_minute}))
     jobs.append(JobSpec("idempotency_purge", run_idempotency_purge, "cron", {"hour": 3, "minute": 30}))
+    jobs.append(JobSpec("refresh_token_purge", run_refresh_token_purge, "cron", {"hour": 3, "minute": 40}))
     return jobs
 
 

@@ -143,6 +143,7 @@ class LeaderScheduler:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # dış istek URL'leri (anahtar, sorgu) loglanmasın
     settings = get_settings()
     setup_tracing(service_name="ilac-kocu-worker")  # yalnızca OTEL_EXPORTER_OTLP_ENDPOINT tanımlıysa
     stop = threading.Event()

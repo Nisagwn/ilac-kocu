@@ -95,3 +95,23 @@ Ayrıca bakıldı, sorun bulunmadı: git geçmişinde API anahtarı veya özel a
 | Düşük | Sınırdan muaf acil mesajlar farklı `Idempotency-Key` ile sınırsız satır yazdırabiliyordu | Dakikada 30'dan sonra anahtar saklanmaz, 112 yanıtı yine döner |
 | Düşük | Deneme bildirimi dakikada 60 kez, 10 aboneliğe gönderilebiliyordu | Dakikada 5 |
 | Düşük | Zorunlu alana `null`, uç tarih ve saat dilimli ilaç saati 500 hatası üretebiliyordu | 422 |
+
+## Beşinci tarama (loglar, oturum, Redis kesintisi, TLS)
+
+Backend bulgularının regresyon testleri `backend/tests/test_security_round5.py` dosyasındadır; testler düzeltmelerden önceki kodda başarısız oluyordu.
+
+| Önem | Bulgu | Düzeltme |
+|---|---|---|
+| Orta | Uvicorn'un kendi erişim logu sorgu dizesini yazıyordu (`/v1/education/search?q=...`): nginx ve uygulama logu bunu bilerek dışarıda bıraktığı halde hastanın arama metni konteyner logunda kalıyordu | `--no-access-log` (`backend/Dockerfile`); erişim logu yalnızca `app/observability.py` |
+| Orta | Veritabanı hatalarının metni SQL parametrelerini (koç mesajı, e-posta, parola özeti) içeriyor ve hata izleriyle loga yazılıyordu | `hide_parameters=True` (`backend/app/db.py`) |
+| Orta | API kopyası açılırken Redis'e ulaşamazsa kapanana kadar bir daha denemiyordu: çıkışla iptal edilen token diğer kopyalarda 15 dk geçerli kalıyor, giriş sınırı kopya sayısı kadar gevşiyordu | 30 saniyede bir yeniden bağlanma denemesi |
+| Orta | Hasta, bakım vereninin erişimini pratikte geri alamıyordu: bağ kaldırma ucu kullanıcı kimliği istiyor, kimliği gösteren uç yoktu | `GET /patients/me/caregivers` (yalnızca hastanın kendisi; ekranı henüz yok) |
+| Orta | TLS katmanı açıkken uygulama 80 portunda şifresiz de sunuluyordu | 80 portu HTTPS'e yönlendirir (308) |
+| Orta-düşük | Çalınan yenileme token'ı saldırganca döndürülmüşse kurbanın çıkışı hiçbir şeyi iptal etmiyor, saldırganın oturumu sürüyordu | Çıkışta gelen token zaten döndürülmüşse kullanıcının tüm yenileme token'ları iptal edilir |
+| Düşük | Giriş ve kayıt sınırı IPv6'da tek adrese uygulanıyordu; bir abone /64 içinde sınırsız adres kullanabilir | IPv6 adresleri /64 öneki olarak sayılır |
+| Düşük | Katalog senkronu, httpx INFO loguyla openFDA API anahtarını URL içinde loga yazıyordu | httpx log düzeyi WARNING (senkron ve worker) |
+| Düşük | API yanıtları ETag için tarayıcının disk önbelleğine yazılabiliyor, ortak cihazda çıkıştan sonra kalabiliyordu | Çıkış yanıtı `Clear-Site-Data: "cache"` gönderir (tarayıcı yalnızca HTTPS ve localhost'ta uygular) |
+| Düşük | Aynı e-postayla eşzamanlı kayıt 500 hatası üretiyordu | 409 |
+| Düşük | Süresi dolan yenileme token'ı kayıtları hiç silinmiyordu | Her gece temizlenir |
+
+**Açık kalan sınırlılık:** E-posta adresi doğrulanmıyor. Biri başkasının adresiyle bakım veren hesabı açarsa, o adresi ekleyen hasta verisini yanlış kişiye açmış olur. Gerçek hasta verisiyle kullanımdan önce e-posta doğrulaması eklenmelidir.

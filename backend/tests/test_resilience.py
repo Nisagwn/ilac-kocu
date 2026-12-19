@@ -440,14 +440,14 @@ def test_scheduled_jobs_include_weekly_summary_and_purge():
     s = get_settings().model_copy(update={"reminders_enabled": True, "vapid_public_key": "a",
                                           "vapid_private_key": "b"})
     ids = [j.id for j in scheduled_jobs(s)]
-    assert ids == ["dose_reminders", "weekly_summaries", "idempotency_purge"]
+    assert ids == ["dose_reminders", "weekly_summaries", "idempotency_purge", "refresh_token_purge"]
     sched = build_scheduler(s)
     weekly = sched.get_job("weekly_summaries")
     trigger = str(weekly.trigger)
     assert "day_of_week='mon'" in trigger and "hour='7'" in trigger and "minute='0'" in trigger
     assert str(sched.timezone) == "Europe/Istanbul"
     off = get_settings().model_copy(update={"weekly_summary_enabled": False, "reminders_enabled": False})
-    assert [j.id for j in scheduled_jobs(off)] == ["idempotency_purge"]
+    assert [j.id for j in scheduled_jobs(off)] == ["idempotency_purge", "refresh_token_purge"]
 
 
 def test_idempotency_purge_job_runs(monkeypatch):

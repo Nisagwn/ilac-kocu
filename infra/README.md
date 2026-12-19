@@ -140,19 +140,20 @@ docker compose -f docker-compose.yml -f infra/nginx/compose.tls.yml up -d
 curl -k -I https://localhost/giris                             # Strict-Transport-Security başlığı görünür
 ```
 
-`compose.tls.yml` 443'ü yayınlar, `infra/nginx/tls.conf`'u ve sertifikaları bağlar. HSTS yerel sertifikada
-`max-age=300` (localhost uzun süre HTTPS'e kilitlenmesin); üretimde `max-age=31536000; includeSubDomains`,
-gerçek sertifika ve :80'de `return 301 https://$host$request_uri;` kullanın.
+`compose.tls.yml` 443'ü yayınlar, `infra/nginx/tls.conf`'u ve sertifikaları bağlar, :80'i HTTPS'e yönlendirir
+(308, `http-redirect.conf.template`). HSTS yerel sertifikada `max-age=300` (localhost uzun süre HTTPS'e
+kilitlenmesin); üretimde `max-age=31536000; includeSubDomains` ve gerçek sertifika kullanın.
 
 ## Dosyalar
 
 | Yol | İçerik |
 |---|---|
 | `infra/nginx/nginx.conf` | http düzeyi: resolver, upstream'ler, log biçimi, gzip, sınırlar |
-| `infra/nginx/conf.d/default.conf` | :80 dış sunucu ve :8081 iç API ağ geçidi |
+| `infra/nginx/conf.d/http.conf` | :80 dış sunucu |
+| `infra/nginx/conf.d/default.conf` | :8081 iç API ağ geçidi |
 | `infra/nginx/snippets/` | güvenlik başlıkları, web proxy ayarları, ortak konumlar |
 | `infra/nginx/templates/` | açılışta ortam değişkeniyle üretilen istek sınırı bölgesi |
-| `infra/nginx/tls.conf`, `compose.tls.yml`, `gen-cert.sh` | isteğe bağlı TLS |
+| `infra/nginx/tls.conf`, `http-redirect.conf.template`, `compose.tls.yml`, `gen-cert.sh` | isteğe bağlı TLS |
 | `infra/prometheus/prometheus.yml` | kazıma hedefleri |
 | `infra/grafana/provisioning`, `infra/grafana/dashboards` | veri kaynakları ve pano |
 | `infra/k6/` | yük testi senaryosu, sonuçlar `infra/k6/results/` (git dışı) |
