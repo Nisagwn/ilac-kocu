@@ -22,6 +22,7 @@ from app.schemas import (
     AddCaregiverIn,
     AdherenceOut,
     AssignClinicianIn,
+    CaregiverOut,
     ClinicalInsightsOut,
     PatientOut,
     PatientSummaryOut,
@@ -196,6 +197,17 @@ def unassign_clinician(db: DB, user: Annotated[User, Depends(require_roles(Role.
     if p.clinician_id is not None:
         p.clinician_id = None
         db.commit()
+
+
+@router.get("/me/caregivers", response_model=list[CaregiverOut])
+def list_caregivers(db: DB, user: Annotated[User, Depends(require_roles(Role.patient))]):
+    """Hastanın verisini görebilen bakım verenler. Erişimi geri almak için gereken `user_id` buradan alınır."""
+    p = get_own_patient(db, user)
+    rows = db.scalars(
+        select(User).join(PatientCaregiver, PatientCaregiver.caregiver_user_id == User.id)
+        .where(PatientCaregiver.patient_id == p.id).order_by(User.full_name, User.id)
+    )
+    return [CaregiverOut(user_id=u.id, full_name=u.full_name, email=u.email) for u in rows]
 
 
 @router.post("/me/caregivers", status_code=status.HTTP_204_NO_CONTENT)

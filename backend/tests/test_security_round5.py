@@ -155,3 +155,29 @@ def test_expired_refresh_tokens_are_purged(client, db, patient):
     # Süresi dolmamış token (tekrar kullanım tespiti için iptal edilmiş olanlar da) kalır
     assert client.post("/auth/refresh", json={"refresh_token": raw}).status_code == 200
     assert purge_expired_refresh_tokens(db) == 0
+
+
+# --- Bakım veren onayı ---
+
+
+def test_patient_lists_and_revokes_caregivers(client, patient):
+    """Bağ kaldırma ucu kullanıcı kimliği ister; liste olmadan hasta erişimi geri alamıyordu."""
+    cg, cg_h = register(client, "yakin@example.com", role="caregiver")
+    _, h = patient
+    pid = patient[0]["patient_id"]
+    assert client.get("/patients/me/caregivers", headers=h).json() == []
+    client.post("/patients/me/caregivers", headers=h, json={"caregiver_email": "yakin@example.com"})
+
+    rows = client.get("/patients/me/caregivers", headers=h).json()
+    assert rows == [{"user_id": cg["id"], "full_name": "Yakin", "email": "yakin@example.com"}]
+    assert client.get(f"/patients/{pid}", headers=cg_h).status_code == 200
+    assert client.delete(f"/patients/me/caregivers/{rows[0]['user_id']}", headers=h).status_code == 204
+    assert client.get(f"/patients/{pid}", headers=cg_h).status_code == 404
+
+
+def test_caregiver_list_is_private_to_the_patient(client, patient, clinician):
+    _, other = register(client, "ali@example.com")
+    register(client, "yakin@example.com", role="caregiver")
+    client.post("/patients/me/caregivers", headers=patient[1], json={"caregiver_email": "yakin@example.com"})
+    assert client.get("/patients/me/caregivers", headers=other).json() == []
+    assert client.get("/patients/me/caregivers", headers=clinician[1]).status_code == 403
