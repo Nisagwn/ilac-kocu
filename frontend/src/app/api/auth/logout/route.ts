@@ -28,5 +28,7 @@ export async function POST(req: Request) {
 
   const out = NextResponse.json({ ok: true });
   clearAuthCookies(out);
+  // API yanıtları ETag için diske yazılabilir (Cache-Control: no-cache): ortak cihazda sağlık verisi kalmasın
+  out.headers.set("Clear-Site-Data", '"cache"');
   return out;
 }
