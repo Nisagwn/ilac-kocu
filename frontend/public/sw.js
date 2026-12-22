@@ -10,7 +10,7 @@
  *    ikonlar, manifest) ve içerik-hash'li `/_next/static/` dosyalarıdır.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `ik-shell-${VERSION}`;
 const STATIC_CACHE = `ik-static-${VERSION}`;
 // ServiceWorkerRegister geliştirme modunda "/sw.js?dev=1" ile kaydeder: hash'siz dev dosyaları önbelleğe alınmaz.

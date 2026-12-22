@@ -1,3 +1,5 @@
+<img src="frontend/public/icons/icon-512.png" alt="İlaç Koçu ikonu" width="120" />
+
 # İlaç Uyumu ve Yaşam Tarzı Koçu
 
 [![CI](https://github.com/Nisagwn/ilac-kocu/actions/workflows/ci.yml/badge.svg)](https://github.com/Nisagwn/ilac-kocu/actions/workflows/ci.yml)

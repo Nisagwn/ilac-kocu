@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -53,9 +54,12 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted/30 p-4">
       <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-teal-700">İlaç Koçu</CardTitle>
-          <CardDescription>İlaç uyumu ve yaşam tarzı koçu</CardDescription>
+        <CardHeader className="flex flex-row items-center gap-3">
+          <Image src="/icons/logo.png" alt="" width={56} height={56} priority unoptimized className="shrink-0" />
+          <div className="space-y-1.5">
+            <CardTitle className="text-teal-700">İlaç Koçu</CardTitle>
+            <CardDescription>İlaç uyumu ve yaşam tarzı koçu</CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
