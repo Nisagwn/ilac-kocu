@@ -135,7 +135,8 @@ def test_spec_measurements_filters(client, patient):
     since = (datetime.now(UTC) - timedelta(hours=3, minutes=30)).isoformat()
     r = client.get("/v1/measurements", headers=h, params={"type": "glucose_fasting", "from": since})
     assert [m["value"] for m in r.json()["items"]] == [102, 101]
-    future = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+    # Tarih Türkiye saatiyle yorumlanır; UTC+1 gün, 21:00-24:00 UTC arasında çoktan başlamış olurdu
+    future = (datetime.now(UTC) + timedelta(days=2)).date().isoformat()
     assert client.get("/v1/measurements", headers=h, params={"from": future}).json()["items"] == []
 
 
